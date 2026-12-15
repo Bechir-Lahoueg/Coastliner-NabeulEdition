@@ -1,0 +1,7 @@
+{
+  "note": "Rock-lined shore on both sides of the Béni Khiar port, asked for by the owner on 2026-12-15 so the hull meets a visible, solid boundary beside the harbour instead of sliding onto the beach. OpenStreetMap maps no revetment here and the photographs were not checked for one: tier 5. Set reach_m to 0 to remove it.",
+  "tier": 5,
+  "reach_m": { "value": 420, "unit": "m", "note": "How far from the harbour structures the rocks run along the shore, each side" },
+  "width_m": { "value": 7, "unit": "m", "note": "Width of the rock band across the shoreline" },
+  "top_m": { "value": 1.8, "unit": "m", "note": "Crest height of the rocks above the water" }
+}

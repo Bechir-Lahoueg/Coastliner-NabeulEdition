@@ -1,0 +1,44 @@
+{
+  "sources": {
+    "osm": {
+      "url": "https://download.geofabrik.de/africa/tunisia-latest.osm.pbf",
+      "licence": "ODbL 1.0",
+      "attribution": "Â© OpenStreetMap contributors",
+      "note": "Full Tunisia extract; clipped to the bbox in osm.py.",
+      "file": "data/raw/tunisia-latest.osm.pbf",
+      "bytes": 85177207,
+      "sha256": "38194bb77e41b0304961dc228fe8c8b1b2df0db2ed902697fd1686074fd94b02",
+      "downloaded": "2026-12-14T15:28:35+00:00"
+    },
+    "dem": {
+      "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N36_00_E010_00_DEM/Copernicus_DSM_COG_10_N36_00_E010_00_DEM.tif",
+      "licence": "Copernicus DEM licence",
+      "attribution": "Â© DLR e.V. 2010-2014 and Â© Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
+      "note": "1 arc-second surface model, tile N36 E010, covers the whole area.",
+      "file": "data/raw/Copernicus_DSM_COG_10_N36_00_E010_00_DEM.tif",
+      "bytes": 30744687,
+      "sha256": "d451a604a6eb7fe9fe9ffdcef343bb1afb45c1092e99a97190e8d5baca26975b",
+      "downloaded": "2026-12-14T15:29:51+00:00"
+    },
+    "emodnet": {
+      "url": "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=image/tiff&subset=Lat(36.34,36.58)&subset=Long(10.57,10.88)",
+      "licence": "CC BY 4.0",
+      "attribution": "EMODnet Bathymetry Consortium",
+      "note": "Mean depth DTM (~115 m) for the data bbox. Primary bathymetry.",
+      "file": "data/raw/emodnet_mean_depth.tif",
+      "bytes": 545168,
+      "sha256": "f5e71916f3550781610e4b382201430f913260241db3afd39c3bd6ccc4708019",
+      "downloaded": "2026-12-14T15:30:43+00:00"
+    },
+    "emodnet_outer": {
+      "url": "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=image/tiff&subset=Lat(36.2,36.72)&subset=Long(10.4,11.05)",
+      "licence": "CC BY 4.0",
+      "attribution": "EMODnet Bathymetry Consortium",
+      "note": "Mean depth DTM for the outer bbox (far seabed). Replaces the GEBCO WMS request, which returned 404 on 2026-12-14.",
+      "file": "data/raw/emodnet_outer.tif",
+      "bytes": 4063648,
+      "sha256": "dbdd8f5aa328d77e432f9116bc25e347172c38d19779f688a6fd17c33362175b",
+      "downloaded": "2026-12-14T15:31:47+00:00"
+    }
+  }
+}

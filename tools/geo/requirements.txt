@@ -1,0 +1,8 @@
+# Offline geographic data pipeline (not shipped with the game)
+numpy
+shapely>=2
+pyproj
+geopandas
+rasterio
+osmium
+requests

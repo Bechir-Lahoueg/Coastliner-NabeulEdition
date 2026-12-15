@@ -1,0 +1,44 @@
+{
+  "name": "Es-Sqala pier at La Rotonde, Corniche de Nabeul (owner's 'Yaskala')",
+  "status": "provisional - every value below is a parameter until a licensed aerial or a measurement confirms it",
+  "crs_note": "lat/lon WGS84; local metres from the Beni Khiar port node, x east, z south",
+  "parameters": {
+    "la_rotonde": {
+      "lat": 36.4423484, "lon": 10.7443518, "local_xz": [-4750, 1350],
+      "tier": 1, "source": "OSM node 6167343825 (amenity=restaurant, point only)",
+      "note": "mapped position of the restaurant; its building outline is not in OSM"
+    },
+    "root": {
+      "lat": null, "lon": null, "local_xz": [-4510, 1480],
+      "tier": 4, "confidence": "low",
+      "source": "candidate: OSM node 6164648875 'Corniche de Nabeul' (tourism=attraction) stands in the sea 14 m off a shoreline bulge, 229 m east of La Rotonde; Commons photos show a rock mound at the root",
+      "note": "provisional reference, not a survey value; may move once the owner confirms"
+    },
+    "bearing_deg": {
+      "value": null, "tier": 4, "confidence": "none",
+      "note": "unknown. The pier runs roughly perpendicular to the beach; the beach here faces about 150 deg (south-south-east). Fill in from an aerial or a measurement."
+    },
+    "length_m": {
+      "value": 120, "range": [60, 120], "tier": 4, "confidence": "low",
+      "note": "owner's choice (2026-12-15): the top of the photo range, 'make the yaskala bigger'. Photo sqala-pier-from-sea-01.jpg shows about 14-16 pillar bays; with 5 m bays that is 70-80 m. Do not treat the range as a measurement."
+    },
+    "root_setback_m": {
+      "value": 30, "range": [0, 40], "tier": 5,
+      "note": "owner's request: the deck starts on the sand and runs into the sea. The root point above stays the shoreline reference; the deck begins this far inland of it (added to the length). 0 removes it."
+    },
+    "end_platform_m": {
+      "value": 8, "range": [0, 10], "tier": 4,
+      "note": "pier-sunset-silhouette.jpg suggests a slightly wider end; the last metres are 1.6x the deck width. 0 removes it."
+    },
+    "deck_width_m": {"value": 5, "range": [4, 5], "tier": 4, "source": "photo proportion against people on the deck; owner chose the top of the range"},
+    "deck_height_above_sea_m": {"value": 1.5, "range": [1.5, 2.5], "tier": 4, "source": "pier-sunset-silhouette.jpg: deck about one person-height above the water; owner asked for the boat's deck level, the bottom of the range"},
+    "pillar_diameter_m": {"value": 0.6, "range": [0.5, 0.8], "tier": 4, "source": "photo proportion"},
+    "pillar_bay_m": {"value": 5.0, "range": [4, 6], "tier": 4, "source": "photo proportion"},
+    "pillars_per_row": {"value": 2, "tier": 4, "source": "photos show pairs of round pillars under each deck segment, plus one large block pier near the root"},
+    "railing": {"value": "black cast posts with rounded tops joined by rails, both edges, about 1.1 m high", "tier": 4, "source": "photos"},
+    "end_platform": {"value": "unconfirmed", "tier": 4, "source": "pier-sunset-silhouette.jpg suggests a slightly wider end; nabeul-beach-pier photos show a plain end"},
+    "root_rock_mound": {"value": true, "tier": 4, "source": "nabeul-beach-pier-03.jpg shows rubble at the shore end"}
+  },
+  "photos": "docs/reference/rotonde/README.md",
+  "attribution": "Photos: Wikimedia Commons contributors (CC BY-SA 3.0 / 4.0), credited per file in the README"
+}

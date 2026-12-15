@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07101b" />
+    <meta name="color-scheme" content="dark" />
+    <title>Storm Passage</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        width: 100%;
+        overflow: hidden;
+        background: #07101b;
+        color: #f1f5fc;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: grab;
+        outline: 0;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      canvas.idle {
+        cursor: none;
+      }
+      #settings {
+        position: fixed;
+        top: max(12px, calc(env(safe-area-inset-top) + 6px));
+        left: max(12px, calc(env(safe-area-inset-left) + 6px));
+        z-index: 1;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #settings-button {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid transparent;
+        color: #ffffffe0;
+        background: #0613213d;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #settings-button svg {
+        filter: drop-shadow(0 1px 2px #020912cf);
+      }
+      #settings-button:is(:hover, [aria-expanded='true']) {
+        color: white;
+        background: #081523b3;
+        border-color: #ffffff38;
+      }
+      #settings-panel {
+        position: absolute;
+        top: calc(100% + 8px);
+        width: min(334px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+        border-radius: 18px;
+        background: #071624e6;
+        border: 1px solid #bddfff38;
+        box-shadow: 0 8px 32px #0109114d;
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+      }
+      #settings-panel label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 17px 18px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #settings-panel small {
+        display: block;
+        margin-top: 4px;
+        color: #c1d0dc;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.4;
+      }
+      #encounters {
+        appearance: none;
+        -webkit-appearance: none;
+        flex: none;
+        margin: 0;
+        width: 46px;
+        height: 28px;
+        padding: 3px;
+        border-radius: 16px;
+        background: #5b6a78;
+        cursor: pointer;
+      }
+      #encounters::before {
+        content: '';
+        display: block;
+        width: 22px;
+        height: 22px;
+        background: white;
+        border-radius: 50%;
+        box-shadow: 0 1px 3px #02111e66;
+      }
+      #encounters:checked {
+        background: #19888f;
+      }
+      #encounters:checked::before {
+        transform: translateX(18px);
+      }
+      #settings :focus-visible {
+        outline: 2px solid #ffbc74;
+        outline-offset: 3px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #encounters::before { transition: transform 0.16s; }
+        #encounters { transition: background-color 0.16s; }
+      }
+      #notice {
+        position: fixed;
+        left: 50%;
+        bottom: max(7vh, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        background: #030c14d9;
+        padding: 10px 17px;
+        border-radius: 8px;
+        pointer-events: none;
+        font-size: 14px;
+        line-height: 1.6;
+        opacity: 0;
+        transition: opacity 0.22s;
+        max-width: 94vw;
+        width: max-content;
+        text-align: center;
+        word-break: keep-all;
+      }
+      #touch {
+        --edge: max(18px, calc(4.5dvh + env(safe-area-inset-bottom)));
+        --size: clamp(94px, 25vmin, 112px);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #stick,
+      #zoom {
+        position: fixed;
+        bottom: var(--edge);
+        touch-action: none;
+        opacity: 0.78;
+        transition: opacity 0.14s ease-out;
+      }
+      #stick.live,
+      #zoom:has(.live, :active, :focus-visible) {
+        opacity: 1;
+      }
+      #stick {
+        bottom: calc(var(--edge) + 12px);
+        left: max(clamp(24px, 5.8vw, 62px), calc(env(safe-area-inset-left) + 10px));
+        width: var(--size);
+        height: var(--size);
+        border-radius: 50%;
+        box-shadow:
+          inset 0 0 0 1px #ffffff99,
+          0 0 5px #06142340;
+        background: #04162738;
+        cursor: grab;
+      }
+      #stick::after {
+        content: '';
+        position: absolute;
+        inset: 35%;
+        border-radius: 50%;
+        background: #f5fbffbf;
+        box-shadow: 0 1px 6px #06142366;
+        transform: translate(var(--x, 0px), var(--y, 0px));
+        transition: transform 0.13s ease-out;
+      }
+      #stick.live::after {
+        background: #f5fbffed;
+        transition: none;
+      }
+      #zoom {
+        right: 0;
+        width: max(56px, calc(36px + env(safe-area-inset-right)));
+        color: white;
+        filter: drop-shadow(0 1px 1.5px #020b15e6);
+      }
+      #zoom button {
+        display: grid;
+        justify-items: end;
+        align-items: center;
+        width: 100%;
+        height: 44px;
+        padding: 0 9px 0 0;
+        border: 0;
+        appearance: none;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #zoom svg {
+        width: 13px;
+        height: 13px;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+      }
+      #slider {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        justify-content: space-between;
+        height: clamp(108px, 36vmin, 168px);
+        cursor: ns-resize;
+        touch-action: none;
+      }
+      #slider i {
+        height: 1px;
+        width: 7px;
+        background: #ffffff9e;
+        pointer-events: none;
+      }
+      #slider i:nth-child(3n + 1) {
+        width: 12px;
+      }
+      #slider i:nth-child(6n + 1) {
+        width: 19px;
+        background: #ffffffeb;
+      }
+      #slider::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        bottom: var(--zoom);
+        transform: translateY(50%);
+        width: 34px;
+        height: 3px;
+        border-radius: 2px 0 0 2px;
+        background: currentColor;
+        box-shadow: 0 0 3px #08172880;
+      }
+      #zoom :focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+      }
+      @media (max-height: 340px) {
+        #zoom {
+          bottom: max(4px, env(safe-area-inset-bottom));
+        }
+        #slider {
+          height: 96px;
+        }
+      }
+      #notice.visible {
+        opacity: 1;
+      }
+      #hud {
+        position: fixed;
+        top: max(12px, calc(env(safe-area-inset-top) + 6px));
+        right: max(12px, calc(env(safe-area-inset-right) + 6px));
+        z-index: 1;
+        display: grid;
+        justify-items: end;
+        gap: 6px;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-select: none;
+        font-size: 13px;
+        line-height: 1.4;
+        color: #f6f5f0;
+        text-shadow: 0 1px 2px #000a;
+      }
+      #hud[hidden],
+      #settings-panel label[hidden] {
+        display: none;
+      }
+      #hud .row {
+        display: flex;
+        gap: 10px;
+        padding: 5px 10px;
+        border-radius: 8px;
+        background: #0613213d;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      #hud-compass {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      #hud-next,
+      #hud-place,
+      #hud-drive {
+        font-size: 12px;
+        color: #dbe7f1;
+      }
+      #hud-boost[hidden] {
+        display: none;
+      }
+      #hud-drive {
+        font-variant-numeric: tabular-nums;
+        color: #c9d6e2;
+        white-space: pre;
+      }
+      #hud-drive[hidden] {
+        display: none;
+      }
+      #bigmap {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        background: #050c14e8;
+        display: grid;
+        place-items: center;
+      }
+      #bigmap[hidden] {
+        display: none;
+      }
+      #bigmap canvas {
+        display: block;
+        cursor: crosshair;
+      }
+      #bigmap .hint {
+        position: absolute;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #dbe7f1;
+        font: 13px system-ui, sans-serif;
+        background: #00000080;
+        padding: 6px 12px;
+        border-radius: 8px;
+        pointer-events: none;
+      }
+      #hud-auto, #hud-boost {
+        color: #ffd24a;
+        font-weight: 600;
+      }
+      #minimap {
+        width: 160px;
+        height: 160px;
+        border-radius: 50%;
+        background: #0613213d;
+      }
+      @media (max-width: 640px) {
+        #minimap {
+          width: 110px;
+          height: 110px;
+        }
+        #hud-place {
+          display: none;
+        }
+      }
+      #settings-panel select {
+        font: inherit;
+        font-size: 14px;
+        color: inherit;
+        background: #0e2236;
+        border: 1px solid #bddfff38;
+        border-radius: 8px;
+        padding: 6px 8px;
+        max-width: 150px;
+      }
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 2;
+        isolation: isolate;
+        overflow: hidden;
+        background: #08121e;
+        color: #f6f5f0;
+        transition: opacity 0.32s ease-out;
+      }
+      #loading img,
+      #loading::after {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 54%;
+        z-index: -2;
+      }
+      #loading::after {
+        content: '';
+        z-index: -1;
+        background: linear-gradient(#02091775, #0614231a 48%, #02121d08 61%, #020c18ef 100%);
+      }
+      #loading h1 {
+        position: absolute;
+        margin: 0;
+        top: 22%;
+        transform: translateY(-50%);
+        width: 100%;
+        padding-left: 0.15em;
+        font:
+          400 min(6.5vw, 10vh, 110px)/1.1 Baskerville,
+          'Times New Roman',
+          serif;
+        letter-spacing: 0.15em;
+        text-align: center;
+        text-transform: uppercase;
+        text-shadow: 0 2px 14px #0308118f;
+      }
+      @media (max-aspect-ratio: 4/5) {
+        #loading h1 {
+          font-size: 12vw;
+        }
+        #loading h1 span {
+          display: block;
+        }
+      }
+      #readout {
+        position: absolute;
+        width: min(64vw, 310px);
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: max(10%, calc(env(safe-area-inset-bottom) + 16px));
+        text-align: center;
+        text-shadow: 0 1px 5px #010811;
+      }
+      #progress {
+        position: relative;
+        text-transform: uppercase;
+        font-size: 11px;
+        line-height: 16px;
+        letter-spacing: 0.2em;
+        font-weight: 500;
+        text-align: left;
+        font-variant-numeric: tabular-nums;
+        padding-bottom: 11px;
+        border-bottom: 2px solid #ecf4ff45;
+      }
+      #progress::after {
+        content: attr(aria-valuenow) '%';
+        position: absolute;
+        right: 0;
+        letter-spacing: 0.09em;
+      }
+      #progress::before {
+        content: '';
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        transform-origin: left;
+        transform: scaleX(var(--loaded, 0));
+        background: #ffe1a7;
+        box-shadow: 0 0 8px #ffae5370;
+        transition: transform 0.12s linear;
+      }
+      #retry {
+        appearance: none;
+        color: inherit;
+        margin-top: 14px;
+        padding: 12px 26px;
+        border: 1px solid #cfdcef80;
+        background: #04111cc7;
+        border-radius: 4px;
+        font: inherit;
+        cursor: pointer;
+      }
+      #failure:not(:empty),
+      noscript {
+        display: block;
+        font-size: 15px;
+        line-height: 1.45;
+        text-wrap: balance;
+      }
+      #loading.ready {
+        opacity: 0;
+        pointer-events: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #loading,
+        #progress::before,
+        #notice,
+        #stick,
+        #stick::after,
+        #zoom {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section id="loading" aria-labelledby="title">
+      <h1 id="title">Storm <span>Passage</span></h1>
+      <div id="readout">
+        <div
+          id="progress"
+          role="progressbar"
+          aria-label="Loading Storm Passage"
+          aria-valuenow="0"
+          hidden
+        >
+          Loading
+        </div>
+        <div id="failure" role="alert"></div>
+        <button id="retry" type="button" hidden>Try again</button>
+        <noscript>Enable JavaScript to play Storm Passage.</noscript>
+      </div>
+      <script>
+        const meter = document.getElementById('progress')
+        const retry = document.getElementById('retry')
+        retry.onclick = () => location.reload()
+        meter.hidden = false
+        function loadingProgress(percent) {
+          meter.setAttribute('aria-valuenow', percent)
+          meter.style.setProperty('--loaded', percent / 100)
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+          if (!meter.dataset.started) {
+            meter.hidden = true
+            document.getElementById('failure').textContent =
+              'The game could not finish loading. Check your connection and try again.'
+            retry.hidden = false
+          }
+        })
+      </script>
+      <img src="/src/cover.jpg" alt="" fetchpriority="high" />
+    </section>
+    <canvas
+      tabindex="0"
+      role="application"
+      aria-label="Storm Passage. W to accelerate, S to slow down or reverse, A and D to steer. Drag to look around, scroll to zoom. Space to pause, M for sound, L for lightning, E for rare encounters, H for help."
+    ></canvas>
+    <div id="settings" hidden>
+      <button type="button" id="settings-button" aria-label="Settings" title="Settings"
+        aria-expanded="false" aria-controls="settings-panel">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M3 6.5h3m5 0h10M3 17.5h10m5 0h3" />
+          <circle cx="8.5" cy="6.5" r="2.5" />
+          <circle cx="15.5" cy="17.5" r="2.5" />
+        </svg>
+      </button>
+      <div id="settings-panel" hidden>
+        <label>
+          <span>
+            <span id="encounters-title">Rare encounters</span>
+            <small id="encounters-detail">Whales, jellyfish, ruins &amp; rogue waves</small>
+          </span>
+          <input type="checkbox" role="switch" id="encounters" aria-labelledby="encounters-title"
+            aria-describedby="encounters-detail" aria-keyshortcuts="E" autocomplete="off" />
+        </label>
+        <label>
+          <span>
+            <span id="weather-title">Weather</span>
+            <small id="weather-detail">Sunny Mediterranean afternoon by default</small>
+          </span>
+          <select id="weather" aria-labelledby="weather-title" autocomplete="off"></select>
+        </label>
+        <label>
+          <span>
+            <span id="time-title">Time of day</span>
+            <small>Sun position for Nabeul in July</small>
+          </span>
+          <select id="time" aria-labelledby="time-title" autocomplete="off"></select>
+        </label>
+        <label id="destination-row" hidden>
+          <span>
+            <span id="destination-title">Destination</span>
+            <small>Route from the Béni Khiar basin</small>
+          </span>
+          <select id="destination" aria-labelledby="destination-title" autocomplete="off"></select>
+        </label>
+        <label id="autopilot-row" hidden>
+          <span>
+            <span id="autopilot-title">Autopilot</span>
+            <small id="autopilot-detail">Steers along the route · any helm input takes over</small>
+          </span>
+          <input type="checkbox" role="switch" id="autopilot" aria-labelledby="autopilot-title"
+            aria-describedby="autopilot-detail" aria-keyshortcuts="P" autocomplete="off" />
+        </label>
+        <label id="boost-row">
+          <span>
+            <span id="boost-title">Engine stage</span>
+            <small id="boost-detail">Real outboards on the transom · B cycles the stages</small>
+          </span>
+          <select id="boost" aria-labelledby="boost-title" aria-describedby="boost-detail" aria-keyshortcuts="B" autocomplete="off"></select>
+        </label>
+      </div>
+    </div>
+    <div id="hud" hidden aria-live="off">
+      <div class="row"><span id="hud-compass">000° N</span><span id="hud-speed">0.0 kn</span><span id="hud-auto" hidden>AUTO</span><span id="hud-boost" hidden>BOOST</span></div>
+      <div class="row"><span id="hud-next"></span></div>
+      <div class="row"><span id="hud-place"></span></div>
+      <div class="row"><span id="hud-drive"></span></div>
+      <canvas id="minimap" width="160" height="160" aria-label="Minimap"></canvas>
+    </div>
+    <div id="touch" hidden>
+      <div
+        id="stick"
+        role="group"
+        aria-label="Joystick. Move up or down to control speed and left or right to steer."
+      ></div>
+      <div id="zoom" role="group" aria-label="Camera distance">
+        <button type="button" aria-label="Zoom in">
+          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 8h12M8 2v12" /></svg>
+        </button>
+        <div
+          id="slider"
+          role="slider"
+          aria-label="Zoom level"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        ></div>
+        <button type="button" aria-label="Zoom out">
+          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 8h12" /></svg>
+        </button>
+      </div>
+    </div>
+    <div id="notice" role="status"></div>
+    <script type="module" src="/src/core/main.ts"></script>
+  </body>
+</html>
