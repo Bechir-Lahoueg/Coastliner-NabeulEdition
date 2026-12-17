@@ -12,7 +12,11 @@ const LEVEL = 3.2
 const glass: Color = [0.16, 0.2, 0.26]
 const shutter: Color = [0.24, 0.36, 0.52]
 const door: Color = [0.3, 0.26, 0.2]
+const doorBlue: Color = [0.14, 0.32, 0.6] // the painted doors of the coast
 const slab: Color = [0.8, 0.79, 0.75]
+const tankWhite: Color = [0.9, 0.9, 0.88]
+const tankBlack: Color = [0.12, 0.12, 0.13]
+const dish: Color = [0.82, 0.82, 0.8]
 
 interface Edge {
   x0: number
@@ -137,7 +141,10 @@ export function facade(b: Builder, rings: number[][], base: number, top: number,
         const s = start + k * pitch
         const isDoor = !doorDone && e === longest && f === 0 && k === Math.floor(count / 2) && style !== STYLE.industrial
         if (isDoor) {
-          panel(b, e, s, 1.1, base + 0.05, base + 0.4 + 2.2, 0.03, door)
+          // Houses on this coast often have a blue door with a pale frame.
+          const blue = style === STYLE.house && o.seed < 0.6
+          if (blue) panel(b, e, s, 1.4, base + 0.05, base + 0.4 + 2.35, 0.025, shade(o.wall, 0.92))
+          panel(b, e, s, 1.1, base + 0.05, base + 0.4 + 2.2, 0.035, blue ? doorBlue : door)
           doorDone = true
           continue
         }
@@ -178,6 +185,22 @@ export function facade(b: Builder, rings: number[][], base: number, top: number,
     }
     const r = Math.min(5, Math.sqrt(polygonArea(outer)) * 0.22)
     dome(b, sx / n, sz / n, top, r, palette.shedRoofBlue)
+  }
+  // Rooftops on this coast: polyethylene water tanks and satellite dishes
+  // on most houses and flats (tier 5, from the Commons street photos).
+  if (style !== STYLE.industrial && style !== STYLE.mosque && height >= 3 && longest.len > 5) {
+    const inset = 1.6
+    const tx = longest.x0 + longest.dx * (longest.len * (0.2 + 0.5 * o.seed)) - longest.nx * inset,
+      tz = longest.z0 + longest.dz * (longest.len * (0.2 + 0.5 * o.seed)) - longest.nz * inset
+    if (o.seed > 0.25) b.cylinder(tx, tz, top + parapet * 0.3, top + parapet * 0.3 + 1.1, 0.55, 0.55, 8, o.seed > 0.7 ? tankBlack : tankWhite)
+    if (o.seed > 0.4 && !rich) {
+      // A dish on a short pole, facing the long side.
+      const dx = tx + longest.dx * 1.6,
+        dz = tz + longest.dz * 1.6
+      const heading = Math.atan2(longest.nx, -longest.nz)
+      b.box(dx, top + 0.6, dz, 0.08, 1.2, 0.08, heading, slab)
+      b.box(dx + longest.nx * 0.2, top + 1.05, dz + longest.nz * 0.2, 0.7, 0.7, 0.05, heading, dish)
+    }
   }
   if (rich) {
     // Roof plant: a lift motor room and a water tank.

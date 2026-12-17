@@ -7,6 +7,7 @@ function world() {
   return {
     uClear: { value: 0 },
     uCloud: { value: 1 },
+    uStars: { value: 0 },
     uHaze: { value: 1 },
     uLight: { value: new Vector3(-0.18, 0.21, -1).normalize() },
     uSunColor: { value: new Vector3() },

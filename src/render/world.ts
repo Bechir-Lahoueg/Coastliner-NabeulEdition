@@ -43,6 +43,11 @@ export function worldUniforms(maps: Awaited<ReturnType<typeof loadMaps>>) {
     // Weather (features.md §6): 0 keeps the original storm look exactly.
     uClear: { value: 0 },
     uCloud: { value: 1 },
+    // The apocalypse cinematic (environment/apocalypse.ts), all 0 outside it.
+    uFade: { value: 0 }, // fade to black (apocalypse respawn)
+    uVortex: { value: 0 }, // hurricane swirl in the cloud deck, the eye overhead (apocalypse)
+    uSeaRise: { value: 0 }, // storm surge: the whole sea rises, metres (apocalypse)
+    uStars: { value: 0 }, // star field on the clear night
     uSunColor: { value: new Vector3() },
     uSkyTint: { value: new Vector3() },
     uHorizon: { value: new Vector3() },

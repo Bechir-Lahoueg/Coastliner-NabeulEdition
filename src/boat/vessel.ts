@@ -9,6 +9,7 @@ import {
   launchThrottle,
   launchThrustMul,
   planeOf,
+  planeCapFor,
   planingAllowed,
   rpm,
   slamDamage,
@@ -57,6 +58,8 @@ export class Vessel {
   pitch = 0
   roll = 0
   heaveVelocity = 0
+  sinkM = 0 // apocalypse: the hull is pulled this far under (hydrostatic target)
+  capsizeRad = 0 // apocalypse: roll added to the hull
   private pitchRate = 0
   private rollRate = 0
   private drift = 0
@@ -134,7 +137,7 @@ export class Vessel {
     if (this.refuelling) this.damage = Math.max(0, this.damage - dt * 0.05)
     const thrustMul =
       launchThrustMul(this.launch) * (this.heat.overheated ? drive.overheatPowerMul : 1) * (this.fuelL > 0 ? 1 : 0)
-    const planeCap = seaOk ? 1 : 0.3
+    const planeCap = planeCapFor(this.waveHeightM, this.stage)
     this.plane = planeOf(this.speed, this.stage, planeCap)
     this.rpm = rpm(this.throttle, this.speed, this.stage, this.launch.phase === 'arming' ? smooth(0, drive.launchArmMinS, this.launch.t) : 0)
     // Running head-on into a wall of water spends forward momentum. The
@@ -142,7 +145,7 @@ export class Vessel {
     // taken out of the pitch these losses see.
     const wavePitch = this.pitch - this.trim - smooth(3, 12, this.speed / speedScale) * 0.058
     const entryDrag =
-      this.speed > 0 ? 0.47 * smooth(0.18, 0.48, wavePitch) + this.impact * 0.24 * this.bowContact : 0
+      this.speed > 0 ? (0.47 * smooth(0.18, 0.48, wavePitch) + this.impact * 0.24 * this.bowContact) * hull.waveEntryMul : 0
     let pace = this.speed / speedScale
     // Thrust against the hull's resistance (engine.ts), in world metres per
     // second; the wave-entry, rudder and pitch losses keep their original form.
@@ -152,14 +155,17 @@ export class Vessel {
     this.speed = pace * speedScale
     // Rudder authority grows with way on, then falls off again on plane; a
     // hard turn on plane skids. Mismatched props pull to one side.
-    const vTop = hull.designTopSpeedKn * KNOT_MS
+    const vTop = this.stage.topSpeedKn * KNOT_MS
     const onPlane = this.plane * smooth(0.3, 1, Math.abs(this.speed) / vTop)
     const steer = (clamp(Math.abs(pace) / 7, 0.155, 1.15) * hull.turnRateMul) / (1 + onPlane * hull.skidOnPlane * 2)
     const wobble = this.stage.mismatch * 0.05 * Math.sin(this.clock * 1.7) * smooth(0, 10, Math.abs(this.speed))
     this.yawRate = damp(this.yawRate, this.rudder * steer * 0.48 * (pace < -0.28 ? -1 : 1) + wobble, 2.6, dt)
     this.heading += this.yawRate * dt
     const skid = 1 + this.plane * hull.skidOnPlane * Math.abs(this.rudder) * 2.5 + this.stage.mismatch * 0.4
-    this.drift = damp(this.drift, -pace * this.yawRate * 0.24 * skid - this.roll * 1.72, 1.6, dt)
+    // The skid is bounded to half the way on, so the arcade hull does not
+    // slide sideways faster than it runs.
+    const skidCap = 0.5 * Math.abs(pace) + 0.5
+    this.drift = damp(this.drift, clamp(-pace * this.yawRate * 0.24 * skid - this.roll * 1.72, -skidCap, skidCap), 1.6, dt)
     const sine = Math.sin(this.heading),
       cosine = Math.cos(this.heading)
     this.course
@@ -209,17 +215,18 @@ export class Vessel {
     }
     const water = mean / area
     const planing = smooth(3, 12, this.speed / speedScale)
-    const targetLevel = water - 0.153 + planing * 0.082 + this.lift
+    const targetLevel = water - 0.153 + planing * 0.082 + this.lift - this.sinkM
     const targetPitch = clamp(
       Math.atan(-zz / momentZ) * 0.94 + planing * 0.058 + this.trim,
       -0.52 - 0.49 * steep,
       0.55 + 0.5 * steep,
     )
-    const targetRoll = clamp(
-      Math.atan(xx / momentX) * 0.76 - ((this.yawRate * this.speed) / speedScale) * 0.037,
-      -0.72 - 0.24 * steep,
-      0.72 + 0.24 * steep,
-    )
+    const targetRoll =
+      clamp(
+        Math.atan(xx / momentX) * 0.76 - ((this.yawRate * this.speed) / speedScale) * 0.037,
+        -0.72 - 0.24 * steep,
+        0.72 + 0.24 * steep,
+      ) + this.capsizeRad
     if (!this.initialized) {
       p.y = this.level = targetLevel
       this.pitch = targetPitch
@@ -273,10 +280,12 @@ export class Vessel {
     this.impact = Math.max(this.slam, this.impact * Math.exp(-dt * 3.1))
     this.previousDepth = depth
     // Slamming on plane damages the hull and knocks speed off (features.md §8).
+    // The loss is a rate, so sub-stepping does not multiply it; the arcade
+    // hull (HAR9A) skims and only takes the damage.
     if (this.slam > 0.2) {
-      const hit = slamDamage(this.slam, this.waveHeightM, this.speed, this.stage) * dt
-      this.damage = Math.min(1, this.damage + hit)
-      this.speed *= 1 - Math.min(0.35, hit * 40) * this.plane
+      const rate = slamDamage(this.slam, this.waveHeightM, this.speed, this.stage)
+      this.damage = Math.min(1, this.damage + rate * dt)
+      if (this.stage.arcadeMul <= 1) this.speed *= Math.exp(-Math.min(rate * 40, 21) * dt * this.plane)
     }
     this.attitude.setFromEuler(this.euler.set(this.pitch, -this.heading, this.roll))
   }

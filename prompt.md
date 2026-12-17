@@ -1,4 +1,4 @@
-# Storm Passage — Original Prompt
+# Coastliner Nabeul Edition — Original Prompt
 
 Build a playable 3D scene in the browser where I can pilot a boat across a raging sea. Let me control the boat with **WASD** and use the **mouse** to look around as I steer.
 

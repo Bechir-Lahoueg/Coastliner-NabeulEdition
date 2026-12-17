@@ -146,6 +146,8 @@ export class Lightning {
 
   // The weather preset's gate (features.md §6); `enabled` stays the player's.
   allowed = true
+  // Apocalypse: 1 makes the strikes near-continuous.
+  frenzy = 0
 
   update(elapsed: number, eye: Vector3, focus: Vector3, encounters = true) {
     let thunder = 0
@@ -172,7 +174,7 @@ export class Lightning {
       this.strength = deep ? 2.24 : this.first ? 0.95 : 0.74 + rand() * 0.28
       this.first = false
       this.start = elapsed
-      this.next = elapsed + (deep ? 9 : 5.2) + rand() * 7.7
+      this.next = elapsed + ((deep ? 9 : 5.2) + rand() * 7.7) * (1 - 0.88 * this.frenzy)
       this.direction.copy(this.mesh.position)
       this.direction.y = height
       thunder = distance / 343

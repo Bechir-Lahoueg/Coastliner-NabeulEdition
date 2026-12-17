@@ -117,6 +117,11 @@ void main() {
     sunlit += vec3(.02,.06,.07) * curl;
     scatter = mix(scatter, sunlit * mix(.55, 1., sat(dot(normalize(uLight), vec3(0.,1.,0.)) + .5)), uClear);
     glitter = mix(whiteFlash, uSunColor * 1.3 + vec3(.1), uClear);
+    // Sparkle: the finest ripples throw pinpoint glints that come and go.
+    vec2 fine = textureLod(uN2, vSmall * 2.7 + uTime * vec2(.09, -.05), 0.).rg - .5;
+    vec3 microNormal = normalize(vec3(slope.x + fine.x * 6., 1., slope.y + fine.y * 6.));
+    float twinkle = pow(sat(dot(reflect(-eye, microNormal), uLight)), 900.) * (1. - smoothstep(60., 400., dist));
+    sun += twinkle * 14. * uClear;
   }
   float fresnel = .023 + .92*fifth(1.-noV);
   vec3 mirror = reflectedSky(refl);

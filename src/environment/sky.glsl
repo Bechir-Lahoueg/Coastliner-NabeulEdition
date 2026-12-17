@@ -28,10 +28,32 @@ vec3 cumulus(vec3 sky, vec3 d) {
   cloud += uSunColor * .35 * pow(toSun, 8.) * (1. - thick);
   return mix(sky, cloud, cover * fade * (.92 + .08 * uCloud));
 }
+// Stars on the clear night sky (uStars).
+float starField(vec3 p) {
+  vec3 cell = floor(p * 160.);
+  vec2 k = cell.xz * 3.7 + cell.y * 11.3;
+  float h = hashC(k);
+  vec3 centre = (cell + .5 + (vec3(hashC(k + 1.1), hashC(k + 2.3), hashC(k + 4.7)) - .5) * .8) / 160.;
+  float dd = length(p - normalize(centre)) * 160.;
+  return smoothstep(.11, .0, dd) * step(.962, h) * (.35 + .65 * hashC(k + 9.1));
+}
+vec3 stars(vec3 d) {
+  if (uStars < .001 || d.y < .02) return vec3(0.);
+  return vec3(.82, .86, 1.) * starField(d) * uStars * smoothstep(.02, .2, d.y) * 1.7;
+}
 void main() {
   vec3 d = normalize(vRay);
   float h = max(0.,d.y);
   float a = atan(d.x, -d.z);
+  vec2 sd = d.xz;
+  if (uVortex > .001) {
+    // The apocalypse: the whole deck wheels about the zenith, faster the
+    // higher up, and the scud layer spins with it.
+    float spin = uVortex * uTime * .55;
+    a += spin + uVortex * 2.2 * h * h;
+    float cs = cos(spin), sn = sin(spin);
+    sd = mat2(cs, -sn, sn, cs) * sd;
+  }
   // Blend the overscan at the back of the sky dome. Its azimuth remains
   // fixed to the world when the boat turns.
   float b = a+.18;
@@ -46,8 +68,8 @@ void main() {
   }
   // A lower, wind-driven scud layer fills the lee side of the storm.
   // Project from world directions so it takes on parallax as the lens pans.
-  vec2 scudUV = vec2(.48,.53)+.237*vec2(d.x,d.z)+.058*vec2(sin(uTime*.11),cos(uTime*.118));
-  scudUV.y += .195*sin(7.2*h+.32*d.z);
+  vec2 scudUV = vec2(.48,.53)+.237*sd+.058*vec2(sin(uTime*.11),cos(uTime*.118));
+  scudUV.y += .195*sin(7.2*h+.32*sd.y);
   vec3 scud = texture2D(uSky,scudUV).rgb;
   float lee = smoothstep(-.68,.54,d.z);
   clouds = mix(clouds,scud*.82,(.12+.39*lee)*smoothstep(.035,.159,h));
@@ -70,12 +92,20 @@ void main() {
   float source = glint(d,uBolt,34.);
   float core = glint(d,uBolt,992.);
   color += whiteFlash * uFlash * ((.024+source*.43) * (.108+1.06*y) + .71*core);
+  if (uVortex > .001) {
+    // Bruised, red-lit underside, the flashes bleeding red through the deck,
+    // and the eye a black hole overhead.
+    color = mix(color, color * vec3(.62, .33, .3) + vec3(.07, .012, .004) * (1. - h), uVortex * .8);
+    color += vec3(.3, .12, .08) * uFlash * uVortex * (1. - h);
+    color *= 1. - uVortex * .9 * smoothstep(.55, .97, h);
+  }
   color = mix(mist(d), color, smoothstep(-.042,.111+.036*away,d.y+.019*(downpour-.5)));
   if (uClear > 0.) {
     // Clear sky with the sun disc; the storm clouds fade out underneath.
     vec3 sky = clearSky(d);
     float disc = smoothstep(.9994, .9998, dot(d, uLight));
     sky += uSunColor * disc * 6.;
+    sky += stars(d);
     sky = cumulus(sky, d);
     sky = mix(mist(d), sky, smoothstep(-.03, .08, d.y));
     color = mix(color, sky, uClear);

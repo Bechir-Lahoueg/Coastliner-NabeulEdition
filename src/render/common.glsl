@@ -1,4 +1,4 @@
-uniform float uTime, uFlash, uStorm, uHaze, uClear, uCloud;
+uniform float uTime, uFlash, uStorm, uHaze, uClear, uCloud, uFade, uVortex, uSeaRise, uStars;
 uniform vec3 uLight, uBolt, uHull, uDeckL, uDeckR, uStern, uCabin;
 uniform vec3 uSunColor, uSkyTint, uHorizon, uAmbient;
 uniform vec3 uSearch, uForward;

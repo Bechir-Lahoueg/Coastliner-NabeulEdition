@@ -91,7 +91,7 @@ void main() {
   float height = bow * .39 * speed + .225*wake.g + (.062 + rip.y*2.6+chop.y*.38)*wake.b;
   // Part the water at the running hull and let severe breakers wash over it.
   float recess = (1.-smoothstep(-.4,.19,ridge)) * (1.-smoothstep(6.,6.65,abs(local.y)));
-  world.y += height - recess*.1 + rogue(world.xz) * shore;
+  world.y += height - recess*.1 + rogue(world.xz) * shore + uSeaRise;
   // Test the path towards the break in the clouds. A low grazing light
   // leaves neighbouring troughs in the shadow of the taller swells.
   vec2 ray = normalize(uLight.xz);

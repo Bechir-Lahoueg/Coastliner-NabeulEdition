@@ -51,6 +51,13 @@ export const motors = {
     maxRpm: 6400, wotRpmLow: 5800, burnLPerH: 165, burnEstimated: true,
     sound: { pitch: 0.7, growl: 0.85 }, size: 1.45,
   },
+  verado600: {
+    // Mercury Verado V12 600 (7.6 L V12, 600 hp, 1,260 lb dry); burn from the
+    // maker's performance bulletins, about 56 gph at full throttle.
+    brand: 'Mercury', model: 'Verado V12 600', hp: 600, weightKg: 572, cylinders: 12, displacementL: 7.6,
+    maxRpm: 6400, wotRpmLow: 5600, burnLPerH: 212, burnEstimated: true,
+    sound: { pitch: 0.6, growl: 0.55 }, size: 1.7,
+  },
   xto425: {
     brand: 'Yamaha', model: 'XTO 425', hp: 425, weightKg: 453, cylinders: 8, displacementL: 5.559,
     maxRpm: 6000, wotRpmLow: 5000, burnLPerH: 160, burnEstimated: true,
@@ -67,19 +74,25 @@ export interface StageSpec {
   hull: HullKey
   motors: MotorKey[]
   heatMul: number
+  // The owner's speed table (2026-12-15): the steady full-throttle speed on
+  // flat water. The drag is calibrated per stage to hold it (engine.ts).
+  topSpeedKn: number
+  // Thrust multiplier beyond the motors so the fast stages get there in a
+  // sensible time. 1 = the motors as they are.
+  arcadeMul: number
   // Mismatched props (the gag): a yaw wobble and extra drift at speed.
   mismatch: number
   blurb: string
 }
 
 export const stageSpecs: StageSpec[] = [
-  { key: 'stock', name: 'Stock', badge: '', hull: 'stock', motors: ['f115'], heatMul: 0.5, mismatch: 0, blurb: 'Calm, heavy, forgiving' },
-  { key: 'one', name: 'Stage 1', badge: 'STAGE 1', hull: 'stock', motors: ['f200'], heatMul: 0.6, mismatch: 0, blurb: 'Snappier, the top speed barely moves' },
-  { key: 'two', name: 'Stage 2', badge: 'STAGE 2', hull: 'stock', motors: ['f300'], heatMul: 0.8, mismatch: 0, blurb: 'Wider wake, a little bow rise' },
-  { key: 'three', name: 'Stage 3', badge: 'STAGE 3', hull: 'stock', motors: ['df300ap', 'df300ap'], heatMul: 1.4, mismatch: 0, blurb: 'The pilot hull hits its wall near 29 kn' },
-  { key: 'nitro', name: 'Nitro', badge: 'NITRO', hull: 'nitro', motors: ['df350a', 'df350a', 'df350a'], heatMul: 2, mismatch: 0, blurb: 'Planing hull: crawl, hump, then 45 kn' },
-  { key: 'har9a', name: 'HAR9A Mode', badge: 'HAR9A', hull: 'har9a', motors: ['racing450r', 'racing450r', 'racing450r', 'racing450r'], heatMul: 3.2, mismatch: 0, blurb: 'Go-fast hull, 60–70 kn, hold Shift at idle to arm the launch' },
-  { key: 'mixed', name: 'Mismatched props', badge: 'HAR9A?', hull: 'har9a', motors: ['xto425', 'xto425', 'xto425', 'df350a'], heatMul: 3.2, mismatch: 1, blurb: 'Three Yamahas and a Suzuki: it pulls to one side' },
+  { key: 'stock', name: 'Stock', badge: '', hull: 'stock', motors: ['f115'], heatMul: 0.5, topSpeedKn: 22, arcadeMul: 1, mismatch: 0, blurb: 'Calm, heavy, forgiving: 22 kn' },
+  { key: 'one', name: 'Stage 1', badge: 'STAGE 1', hull: 'stock', motors: ['f200'], heatMul: 0.6, topSpeedKn: 32, arcadeMul: 1, mismatch: 0, blurb: 'Snappier: 32 kn' },
+  { key: 'two', name: 'Stage 2', badge: 'STAGE 2', hull: 'stock', motors: ['f300'], heatMul: 0.8, topSpeedKn: 43, arcadeMul: 1, mismatch: 0, blurb: 'Wider wake, a little bow rise: 43 kn' },
+  { key: 'three', name: 'Stage 3', badge: 'STAGE 3', hull: 'stock', motors: ['df300ap', 'df300ap'], heatMul: 1.4, topSpeedKn: 56, arcadeMul: 1, mismatch: 0, blurb: 'Twin Suzukis: 56 kn' },
+  { key: 'nitro', name: 'Nitro', badge: 'NITRO', hull: 'gofast', motors: ['racing450r', 'racing450r', 'racing450r', 'racing450r'], heatMul: 3.2, topSpeedKn: 99, arcadeMul: 1, mismatch: 0, blurb: 'Go-fast hull, 4× 450R: 99 kn' },
+  { key: 'har9a', name: 'HAR9A Mode', badge: 'HAR9A', hull: 'har9a', motors: ['verado600', 'verado600', 'verado600', 'verado600'], heatMul: 3.2, topSpeedKn: 500, arcadeMul: 10, mismatch: 0, blurb: 'Four V12 600s: 500 kn, hold Shift at idle to arm the launch' },
+  { key: 'mixed', name: 'Mismatched props', badge: 'HAR9A?', hull: 'gofast', motors: ['xto425', 'xto425', 'xto425', 'df350a'], heatMul: 3.2, topSpeedKn: 250, arcadeMul: 4, mismatch: 1, blurb: 'Three Yamahas and a Suzuki, 250 kn: it pulls to one side' },
 ]
 
 export interface Stage extends StageSpec {

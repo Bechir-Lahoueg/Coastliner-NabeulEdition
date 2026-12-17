@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import { StormAudio } from '../environment/audio.ts'
 import { Lightning } from '../environment/lightning.ts'
 import { rain } from '../environment/rain.ts'
@@ -32,8 +32,26 @@ import { Hud } from '../navigation/hud.ts'
 import { notify } from './controls.ts'
 import { allowed, initialWeather, presets, reconcile, saveWeather, times, Weather } from '../environment/weather.ts'
 import { boostByKey, boostLevels, nextBoost, type BoostLevel } from './boost.ts'
-import { drive } from '../boat/engine-config.ts'
+import { drive, hulls } from '../boat/engine-config.ts'
+import {
+  AFTER_PRESET,
+  AFTER_TIME,
+  APOCALYPSE,
+  apocalypseOff,
+  BEATS,
+  cinemaFrame,
+  COUNTDOWN_S,
+  RESPAWN_S,
+  secondsLeft,
+  skipForward,
+  startApocalypse,
+  stepApocalypse,
+  type ApocalypseState,
+} from '../environment/apocalypse.ts'
 import { Wildlife } from '../water/wildlife.ts'
+import { planTraffic, Traffic, type Blip } from '../traffic/traffic.ts'
+import { Rescue, rescueConfig } from '../traffic/rescue.ts'
+import { Danger } from '../water/danger.ts'
 import { BigMap } from '../navigation/bigmap.ts'
 import { slug } from '../navigation/navigator.ts'
 
@@ -135,8 +153,33 @@ async function launch() {
     for (const option of weatherSelect.options) option.disabled = !allowed(option.value, timeSelect.value)
   }
   refreshWeatherOptions()
+  if (weather.preset === APOCALYPSE) {
+    // ?weather=apocalypse: start under a thunderstorm and let it come.
+    weather.set('thunder', weather.time, true)
+    weatherSelect.value = 'thunder'
+  }
+  // The Apocalypse (features.md §6): choosing it starts the scripted event
+  // instead of a plain preset change; the selects lock until the respawn.
+  let apocalypse: ApocalypseState = apocalypseOff()
+  let apocalypseSecond = -1
+  let apocalypseDrawn = false
+  const notice = document.getElementById('notice')
+  const beginApocalypse = () => {
+    if (apocalypse.phase !== 'off') return
+    apocalypse = startApocalypse()
+    apocalypseSecond = -1
+    apocalypseDrawn = false
+    weatherSelect.disabled = true
+    timeSelect.disabled = true
+    notice?.classList.add('warning')
+    notify('APOCALYPSE IN 30', 0)
+  }
   const changeWeather = () => {
     refreshWeatherOptions()
+    if (weatherSelect.value === APOCALYPSE) {
+      beginApocalypse()
+      return
+    }
     weatherSelect.value = reconcile(weatherSelect.value, timeSelect.value)
     weather.set(weatherSelect.value, timeSelect.value)
     saveWeather(weather.preset, weather.time)
@@ -145,6 +188,7 @@ async function launch() {
   }
   weatherSelect.addEventListener('change', changeWeather)
   timeSelect.addEventListener('change', changeWeather)
+  if (chosen.preset === APOCALYPSE) beginApocalypse()
   const ocean = new Ocean(renderer, world, hdr, compact)
   const depth = new Depth(world, hdr, compact)
   const vessel = new Vessel()
@@ -186,6 +230,9 @@ async function launch() {
   let hud: Hud | null = null
   let fleet: Fleet | null = null
   let wildlife: Wildlife | null = null
+  let traffic: Traffic | null = null
+  let rescue: Rescue | null = null
+  let danger: Danger | null = null
   let bigMap: BigMap | null = null
   // Meshes that wait for terrain heights before they can be placed.
   const pending: { ready: () => boolean; build: () => void }[] = []
@@ -270,6 +317,42 @@ async function launch() {
       })
       const [ex, ez] = pierEnd(rotonde)
       collider.capsules.push({ ax: rotonde.root[0], az: rotonde.root[1], bx: ex, bz: ez, r: rotonde.deck_width_m / 2 + 0.6 })
+    }
+    // Ship traffic and the rescue launch (features.md §7 G, H): lanes from
+    // the route, anchorages off the towns, visitors in and out of the basin.
+    if (route && shore && collider && options.get('traffic') !== 'off') {
+      const water = shore
+      const col = collider
+      traffic = new Traffic(fleetMaterial(world), seed ^ 0x27d4eb2f)
+      const entrance = index.landmarks.beni_khiar_entrance ?? { x: -60, z: 318 }
+      traffic.populate(planTraffic(route, (x, z) => water.shore.sample(x, z), { x: entrance.x, z: entrance.z }), 0)
+      scene.add(traffic.group)
+      const grad: [number, number] = [0, 0]
+      const bowPoint = new Vector3()
+      rescue = new Rescue(traffic, {
+        bow: (out) => vessel.local(out, 0, 0.75, -5.9),
+        depthAt: (x, z) => water.depthAt(x, z),
+        clearAt: (x, z) => col.distance(x, z),
+        seaward: (x, z) => {
+          col.gradient(x, z, grad)
+          if (Math.hypot(grad[0], grad[1]) < 0.5) {
+            // Nothing solid near: away from the shore line instead.
+            const h = 40
+            const gx = water.shore.sample(x + h, z) - water.shore.sample(x - h, z)
+            const gz = water.shore.sample(x, z + h) - water.shore.sample(x, z - h)
+            const len = Math.hypot(gx, gz) || 1
+            return [gx / len, gz / len]
+          }
+          return [grad[0], grad[1]]
+        },
+      }, fleetMaterial(world))
+      scene.add(rescue.group)
+      void bowPoint
+    }
+    // Rare dangers (features.md §7 I): the megalodon hunt and the giant octopus.
+    if (options.get('danger') !== 'off') {
+      danger = new Danger(fleetMaterial(world), seed ^ 0x165667b1)
+      scene.add(danger.group)
     }
     // Stage 5: route, buoys, HUD, autopilot (features.md §8).
     if (route && Object.keys(route.legs).length) {
@@ -363,6 +446,25 @@ async function launch() {
   let lastChart = 0
   let posedNotice = false
   let lastContactNotice = -10
+  let lastShipNotice = -10
+  // Distress (features.md §7 H): seconds out of fuel or stuck; the rescue
+  // can be called from the button under the map or the R key, and calls
+  // itself after rescueConfig.distressS.
+  let distressS = 0
+  let rescueText = ''
+  let dangerWarned = false
+  const blips: Blip[] = []
+  const rescueButton = document.getElementById('rescue') as HTMLButtonElement
+  const callRescue = () => {
+    if (!rescue || rescue.active || moored) return
+    rescue.call(vessel.position.x, vessel.position.z, vessel.fuelL <= 0)
+    notify(rescue.state.zodiac ? 'Rescue called: a zodiac is coming out' : 'Rescue called: the police launch is coming out', 4000)
+    distressS = 0
+  }
+  rescueButton.addEventListener('click', callRescue)
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'KeyR' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && distressS > 0) callRescue()
+  })
   // Engine boost (+200 hp, about half again the power): Settings switch, key B,
   // ?boost=on, remembered. The hull physics is untouched beyond the power term.
   const boostSelect = document.getElementById('boost') as HTMLSelectElement | null
@@ -408,6 +510,137 @@ async function launch() {
     setBoost(boostByKey(options.get('boost') ?? saved), false)
   }
   const autoHelm = { thrust: 0, turn: 0 }
+  // The Apocalypse (environment/apocalypse.ts) applied to the scene: the
+  // countdown, the hurricane, the respawn.
+  const respawnAt = { x: 0, z: 0, heading: 0 }
+  const savedRogue = { x: 0, z: 0, nx: 0, nz: -1 }
+  const cinemaRow = document.getElementById('hud-cinema-row')!
+  const cinemaText = document.getElementById('hud-cinema')!
+  let lastSplash = 0
+  let crestFromBeam = true
+  // The crest's normal points the way it travels: across the boat from port,
+  // or down on her from ahead. It is re-aimed from the boat's own position.
+  const aimCrest = (fromBeam: boolean) => {
+    const rg = ocean.sea.rogue
+    const h = vessel.heading + (fromBeam ? -Math.PI / 2 : 0)
+    rg.nx = Math.sin(h)
+    rg.nz = -Math.cos(h)
+    rg.x = vessel.position.x
+    rg.z = vessel.position.z
+    crestFromBeam = fromBeam
+  }
+  const clearCinema = () => {
+    world.uFade.value = 0
+    world.uVortex.value = 0
+    world.uSeaRise.value = 0
+    ocean.sea.rise = 0
+    storm.frenzy = 0
+    sound.cinema = null
+    vessel.sinkM = 0
+    vessel.capsizeRad = 0
+    cinemaRow.hidden = true
+  }
+  const driveApocalypse = (dt: number) => {
+    if (apocalypse.phase === 'off') return
+    const before = apocalypse.phase
+    apocalypse = stepApocalypse(apocalypse, dt)
+    const phase = apocalypse.phase
+    if (phase === 'countdown') {
+      const left = secondsLeft(apocalypse)
+      if (left !== apocalypseSecond) {
+        apocalypseSecond = left
+        notify(left > 10 ? `APOCALYPSE IN ${left}` : `APOCALYPSE IN ${left} · GET TO SHORE`, 0)
+      }
+      if (left <= 10 && !apocalypseDrawn) {
+        // The sky turns over the last ten seconds.
+        apocalypseDrawn = true
+        weather.set(APOCALYPSE, weather.time)
+      }
+      sound.wind = Math.max(sound.wind, 0.6 + 0.4 * (1 - left / COUNTDOWN_S))
+      cinemaRow.hidden = false
+      cinemaText.textContent = `Apocalypse · countdown ${left} s · N skips`
+      return
+    }
+    if (phase === 'cinema') {
+      if (before !== 'cinema') {
+        respawnAt.x = vessel.position.x
+        respawnAt.z = vessel.position.z
+        respawnAt.heading = vessel.heading
+        vessel.moor() // the engines die, the helm is ignored
+        if (navigator) navigator.autopilot = false
+        notice?.classList.remove('warning')
+        notify('', 0)
+        if (!apocalypseDrawn) weather.set(APOCALYPSE, weather.time)
+        const rg = ocean.sea.rogue
+        Object.assign(savedRogue, { x: rg.x, z: rg.z, nx: rg.nx, nz: rg.nz })
+        aimCrest(true)
+      }
+      const f = cinemaFrame(apocalypse.t)
+      if (f.crestFromBeam !== crestFromBeam) aimCrest(f.crestFromBeam)
+      // Sky, lens, lightning, sea state and the surge.
+      world.uVortex.value = f.vortex
+      world.uFade.value = f.fade
+      world.uSeaRise.value = f.surgeM
+      ocean.sea.rise = f.surgeM
+      storm.frenzy = f.frenzy
+      storm.allowed = true
+      ocean.sea.weather = weather.current.sea + f.sea
+      sound.wind = f.wind
+      sound.cinema = { rumble: f.rumble, sub: f.sub }
+      // The rogue crest comes in along its normal and rolls over the hull.
+      const rg = ocean.sea.rogue
+      const along = (vessel.position.x - rg.x) * rg.nx + (vessel.position.z - rg.z) * rg.nz
+      rg.distance = along + f.crestDistanceM
+      rg.amplitude = f.crestAmplitudeM
+      rg.phase = time * 0.41
+      vessel.heading += f.spinRadS * dt
+      vessel.sinkM = f.sinkM
+      vessel.capsizeRad = f.capsizeRad
+      camera.cinematic(f.orbitRadS * dt, f.tiltRad, f.rangeM)
+      camera.shake = Math.max(camera.shake, f.shake)
+      camera.fovTarget += f.fovExtra
+      if (f.sinkM > 0.5 && time - lastSplash > 0.4) {
+        lastSplash = time
+        spray.splash(vessel.position.x, vessel.position.z, vessel.position.y + f.sinkM, time, 2.5 + f.sinkM * 0.4, 5)
+      }
+      cinemaRow.hidden = false
+      cinemaText.textContent = `Apocalypse · ${f.index + 1}/${BEATS.length} ${BEATS[f.index].title} · ${apocalypse.t.toFixed(1)} s · N skips`
+      return
+    }
+    if (phase === 'respawn') {
+      if (before !== 'respawn') {
+        // Back where it was, at night, under overcast; the sea calms.
+        vessel.position.set(respawnAt.x, 0, respawnAt.z)
+        vessel.heading = respawnAt.heading
+        vessel.heaveVelocity = 0
+        vessel.moor()
+        clearCinema()
+        Object.assign(ocean.sea.rogue, savedRogue)
+        ocean.sea.rogue.amplitude = 0
+        camera.cinematic(0, 0.093, 18.65)
+        weather.set(AFTER_PRESET, AFTER_TIME, true)
+        weatherSelect.value = AFTER_PRESET
+        timeSelect.value = AFTER_TIME
+        refreshWeatherOptions()
+        saveWeather(AFTER_PRESET, AFTER_TIME)
+        weatherDetail.textContent = presets[AFTER_PRESET].description
+        spray.resetSurface()
+        notify('You woke up where you were. Night, overcast, and the sea has forgotten.', 5000)
+      }
+      world.uFade.value = 1 - Math.min(1, apocalypse.t / RESPAWN_S)
+      return
+    }
+    // off again: unlock the selects.
+    clearCinema()
+    weatherSelect.disabled = false
+    timeSelect.disabled = false
+  }
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'KeyN' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
+      if (rescue?.active) rescue.skip()
+      else apocalypse = skipForward(apocalypse)
+    }
+  })
   // Camera, spray, speed lines and notices driven by the drivetrain state.
   let lastPhase = vessel.launch.phase
   let hotNotice = false
@@ -467,13 +700,14 @@ async function launch() {
         world.uTime.value = time
         const hadWave = ocean.sea.rogue.amplitude > 0
         if (changed) events.setEnabled(controls.encounters)
-        const deep = !shore || shore.depth.sample(vessel.position.x, vessel.position.z) > DEEP_WATER
+        const deep = !shore || shore.depthAt(vessel.position.x, vessel.position.z) > DEEP_WATER
         applyWeather(dt)
         events.update(time - startTime, vessel.position, deep, weather.heavy)
         if (changed && (hadWave || ocean.sea.rogue.amplitude > 0)) spray.resetSurface()
         if (first || dt > 0) {
           ocean.sea.update(time, dt)
           let helm = controls.sample()
+          if (apocalypse.phase === 'cinema') helm = { thrust: 0, turn: 0, launch: false }
           if (moored && helm.thrust !== 0) moored = false
           if (navigator) {
             navigator.update(vessel.position.x, vessel.position.z)
@@ -495,24 +729,124 @@ async function launch() {
           // that nothing passes through a collider at speed.
           vessel.waveHeightM = weather.current.sea * weather.current.sea * drive.stormWaveHeightM * (1 + 0.5 * ocean.sea.surge)
           vessel.refuelling = moored
-          const subSteps = Math.min(8, Math.max(1, Math.ceil((Math.abs(vessel.speed) * dt) / drive.maxStepM)))
+          // Other ships move first so the hull meets them where they are.
+          if (traffic) {
+            traffic.update(time, dt, ocean.sea, camera.camera.position.x, camera.camera.position.z, vessel.position.x, vessel.position.z, spray)
+            if (collider) traffic.solids(collider.dynamic)
+          }
+          const held = rescue?.active ? rescue.update(dt, vessel.position.x, vessel.position.z, vessel.heading) : null
+          rescueText = held?.text ?? ''
+          if (held && (rescue!.state.phase === 'line' || rescue!.state.phase === 'tow' || rescue!.state.phase === 'release')) helm = { thrust: 0, turn: 0, launch: false }
+          let stuck = false
+          const subSteps = Math.min(48, Math.max(1, Math.ceil((Math.abs(vessel.speed) * dt) / drive.maxStepM)))
           for (let i = 0; i < subSteps; i++) {
             vessel.step(dt / subSteps, ocean.sea, helm)
             if (moored) {
               vessel.position.x = berth.x
               vessel.position.z = berth.z
               vessel.heading = berth.heading
+            } else if (held?.hold) {
+              // On the line: the hull follows the launch.
+              const h = held.hold
+              const k = 1 - Math.exp(-dt * 3)
+              vessel.position.x += (h.x - vessel.position.x) * k
+              vessel.position.z += (h.z - vessel.position.z) * k
+              vessel.heading += (h.heading - vessel.heading - Math.round((h.heading - vessel.heading) / (2 * Math.PI)) * 2 * Math.PI) * k
+              vessel.speed = h.speed
             } else if (collider) {
               const result = collider.resolve(vessel, dt / subSteps)
+              if (result.grounded) stuck = true
               if ((result.hit > 0.05 && collider.contact > 0.3) || result.grounded) {
-                if (time - lastContactNotice > 4) {
+                const ship = result.hit > 0.05 && traffic ? traffic.touching(vessel.position.x, vessel.position.z, 2.6) : null
+                if (ship) {
+                  // A blow from another hull: damage with the way on, a notice.
+                  const way = Math.abs(vessel.speed)
+                  if (time - lastShipNotice > 3) {
+                    lastShipNotice = time
+                    vessel.damage = Math.min(1, vessel.damage + 0.03 + 0.12 * Math.min(1, Math.max(0, (way - 1) / 8)))
+                    notify(`Collision: ${ship.spec.name.toLowerCase()}`, 2000)
+                  }
+                } else if (time - lastContactNotice > 4) {
                   lastContactNotice = time
                   notify(result.grounded ? 'Shallow water: aground' : 'Hull contact', 1500)
                 }
               }
             }
           }
+          // The hunt (water/danger.ts): bites, the grab, the end and the respawn.
+          if (danger && dt > 0) {
+            const depthHere = shore ? shore.depthAt(vessel.position.x, vessel.position.z) : 0
+            const df = danger.update(time, dt, vessel.position.x, vessel.position.z, vessel.heading, vessel.speed, vessel.damage, depthHere, ocean.sea, spray, controls.encounters && apocalypse.phase === 'off' && !rescue?.active && !moored)
+            if (df.bite > 0) {
+              vessel.damage = Math.min(1, vessel.damage + df.bite)
+              vessel.impact = Math.max(vessel.impact, 1)
+              notify(`Bitten · hull ${Math.round(vessel.damage * 100)} %`, 1500)
+            }
+            if (df.warn && !dangerWarned) {
+              dangerWarned = true
+              notice?.classList.add('warning')
+              notify(`RARE · ${danger.state.kind === "megalodon" ? "A MEGALODON IS HUNTING YOU" : "A GIANT OCTOPUS IS RISING"} · RUN!`, 0)
+            } else if (!df.warn && dangerWarned) {
+              dangerWarned = false
+              notice?.classList.remove('warning')
+              notify('', 0)
+            }
+            if (danger.active) {
+              camera.shake = Math.max(camera.shake, df.shake)
+              vessel.sinkM = df.sinkM
+              vessel.capsizeRad = df.capsizeRad
+              if (df.held) {
+                vessel.speed *= Math.exp(-dt * 4)
+                helm = { thrust: 0, turn: 0, launch: false }
+              }
+              world.uFade.value = Math.max(world.uFade.value, df.fade)
+              sound.cinema = { rumble: df.rumble, sub: df.sub }
+              if (danger.state.phase === 'eat') camera.cinematic(0.3 * dt, 0.42, 26)
+              cinemaRow.hidden = false
+              cinemaText.textContent = df.text
+            } else if (!rescue?.active && apocalypse.phase === 'off') {
+              if (df.text) notify(df.text, 3000)
+              if (sound.cinema) sound.cinema = null
+              vessel.sinkM = 0
+              vessel.capsizeRad = 0
+              if (world.uFade.value > 0 && df.fade === 0) world.uFade.value = 0
+              cinemaRow.hidden = true
+            }
+            if (df.respawn) {
+              // Taken: wake at the berth, hull and tank whole.
+              vessel.position.set(berth.x, 0, berth.z)
+              vessel.heading = berth.heading
+              vessel.heaveVelocity = 0
+              vessel.damage = 0
+              vessel.fuelL = hulls[vessel.stage.hull].tankL
+              vessel.sinkM = 0
+              vessel.capsizeRad = 0
+              vessel.moor()
+              moored = true
+              if (navigator) navigator.autopilot = false
+              camera.cinematic(0, 0.093, 18.65)
+              spray.resetSurface()
+              notify(`${danger.state.kind === "megalodon" ? "Eaten by the megalodon" : "Taken by the octopus"}. You wake at the berth.`, 6000)
+            }
+            if (danger.state.phase === 'respawn') world.uFade.value = df.fade
+          }
+          // Distress: dry tank, or no way on against something solid.
+          const distress = !moored && apocalypse.phase === 'off' && (vessel.fuelL <= 0 || stuck || (collider !== null && collider.contact > 0.25 && Math.abs(vessel.speed) < 0.4))
+          distressS = distress ? distressS + dt : 0
+          if (rescue && !rescue.active && distressS >= rescueConfig.distressS) callRescue()
+          if (rescue?.active) {
+            const ph = rescue.state.phase
+            if (ph !== 'leave') camera.cinematic(0.16 * dt, 0.3, 30)
+            rescueButton.hidden = false
+            rescueButton.disabled = true
+            rescueButton.textContent = rescueText || 'Rescue'
+          } else if (distress && rescue) {
+            rescueButton.hidden = false
+            rescueButton.disabled = false
+            rescueButton.textContent = `Call the rescue (R) · auto in ${Math.ceil(rescueConfig.distressS - distressS)} s`
+          } else rescueButton.hidden = true
           driveEffects(dt)
+          driveApocalypse(dt)
         } else {
           // Rebase a paused hull without advancing the clock or helm.
           vessel.followWave(ocean.sea)
@@ -534,14 +868,14 @@ async function launch() {
       buoys?.update(camera.camera.position, ocean.sea, time)
       fleet?.update(time, weather.current.sea)
       if (wildlife && dt > 0) {
-        const depthHere = shore ? shore.depth.sample(vessel.position.x, vessel.position.z) : 60
+        const depthHere = shore ? shore.depthAt(vessel.position.x, vessel.position.z) : 60
         wildlife.update(time, dt, vessel.position.x, vessel.position.z, vessel.heading, depthHere, ocean.sea, spray)
       }
       if (bigMap?.open && navigator && time - lastChart > 0.5) {
         lastChart = time
         bigMap.refresh(vessel.position.x, vessel.position.z, vessel.heading, navigator.leg.name)
       }
-      hud?.update(vessel, navigator, time)
+      hud?.update(vessel, navigator, time, traffic ? traffic.blips(blips) : blips)
       for (let i = pending.length - 1; i >= 0; i--) {
         if (pending[i].ready()) pending.splice(i, 1)[0].build()
       }
@@ -581,7 +915,14 @@ async function launch() {
     requestAnimationFrame(tick)
   }
   // Debug handle for scripted checks (window.__sp in the console).
-  Object.assign(window as object, { __sp: { terrain, weather, world, vessel, camera, scene, farPass, renderer, shore, buildings, collider, wildlife, bigMap, navigator } })
+  Object.assign(window as object, {
+    __sp: {
+      terrain, weather, world, vessel, camera, scene, farPass, renderer, shore, buildings, collider, wildlife, bigMap, navigator, traffic, rescue, danger,
+      callRescue,
+      hunt: (kind: 'megalodon' | 'kraken') => danger?.start(kind, vessel.position.x, vessel.position.z, vessel.heading),
+      apocalypse: { get: () => apocalypse, set: (s: ApocalypseState) => (apocalypse = s), start: beginApocalypse, skip: () => (apocalypse = skipForward(apocalypse)) },
+    },
+  })
   requestAnimationFrame((ms) => {
     try {
       tick(ms)

@@ -7,6 +7,13 @@ import { Field, type GeoIndex } from '../geo/data.ts'
 // wave displacement in the water shaders and Sea.height(), so what the boat
 // floats on is what the eye sees. Inside harbours the water is calm; waves
 // fade over the last ~200 m to a beach and over shallow sand.
+// Beach slope under the water line (tier 5 estimate, a dissipative sand beach:
+// 1 m of water about 40 m out). The EMODnet grid is 100 m cells with 0 at the
+// coast cell, so on its own it reads under a metre for 300 m off every beach;
+// the real nearshore is floored with this slope out to BEACH_REACH_M.
+export const BEACH_SLOPE = 1 / 40
+export const BEACH_REACH_M = 600
+
 export class ShoreField {
   readonly texture: DataTexture
   readonly rect = new Vector4() // x0, z0, 1/width, 1/height
@@ -36,7 +43,7 @@ export class ShoreField {
         const distance = shore.data[k] * shore.meta.scale
         const x = x0 + i * step,
           z = z0 + j * step
-        const d = depth.sample(x, z)
+        const d = depthFloored(depth.sample(x, z), distance)
         // Distance term: full waves 220 m off the land, none at the water's
         // edge. Depth term: swell breaks up in less than ~6 m of water.
         const reach = smooth(0, 220, distance)
@@ -61,6 +68,11 @@ export class ShoreField {
     return new ShoreField(shore, depth)
   }
 
+  // Water depth in metres: the chart floored by the beach slope (0 on land).
+  depthAt(x: number, z: number) {
+    return depthFloored(this.depth.sample(x, z), this.shore.sample(x, z))
+  }
+
   // Bilinear factor at a world position, 1 outside the data box.
   sample(x: number, z: number) {
     const u = (x - this.x0) / this.step,
@@ -74,6 +86,11 @@ export class ShoreField {
       k = j * this.nx + i
     return (f[k] * (1 - fu) + f[k + 1] * fu) * (1 - fv) + (f[k + this.nx] * (1 - fu) + f[k + this.nx + 1] * fu) * fv
   }
+}
+
+function depthFloored(chart: number, toShore: number) {
+  if (toShore <= 0) return Math.min(chart, 0)
+  return Math.max(chart, Math.min(toShore, BEACH_REACH_M) * BEACH_SLOPE)
 }
 
 function smooth(a: number, b: number, x: number) {

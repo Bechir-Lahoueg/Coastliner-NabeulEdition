@@ -111,14 +111,29 @@ export class Buildings {
       const tone = 0.9 + 0.2 * seed
       switch (kind) {
         case KIND.kasbah:
-          // Curtain 12 m (AMVPPC) with a sloped foot and crenellated parapet;
-          // the slope and the merlons are photographic estimates.
+          // Curtain 12 m (AMVPPC) at its real size on a sloped foot (the
+          // batter, the string course and the merlons are photographic
+          // estimates, tier 4): a heavier parapet of wide merlons on the
+          // outer face, a low inner parapet along the wall walk, and a
+          // string course two-thirds of the way up.
           b.prism(rings, base - 1, top, palette.stone, palette.stoneTop, 1.3)
-          b.merlons([rings[0]], top, palette.stone, 0.8, 1.2, 0.6, 0.4, 0.6)
+          b.merlons([rings[0]], top, palette.stone, 1.1, 1.6, 0.7, 0.3, 0.7)
+          if (rings.length > 1) b.merlons([rings[1]], top, shade(palette.stone, 0.96), 0.9, 0.7, 0.5, -0.1, 0.4)
+          stringCourse(b, rings[0], base + (top - base) * 0.66, 0.25, 0.3, shade(palette.stone, 1.06))
+          stringCourse(b, rings[0], top - 0.05, 0.2, 0.25, shade(palette.stone, 1.04))
           break
         case KIND.tower:
+          // The towers (17 m, tier 4) carry the same parapet and a flagpole
+          // on the tallest, the flag of Tunisia (red, a white disc).
           b.prism(rings, base - 1, top, shade(palette.stone, 0.95), palette.stoneTop, 0.8)
-          b.merlons([rings[0]], top, palette.stone, 0.7, 1.0, 0.5, 0.35, 0.5)
+          b.merlons([rings[0]], top, palette.stone, 0.9, 1.3, 0.5, 0.3, 0.6)
+          stringCourse(b, rings[0], top - 0.05, 0.2, 0.25, shade(palette.stone, 1.02))
+          if (polygonArea(outer) === largestTower(chunk.records!)) {
+            const [cx, cz] = centre(outer)
+            b.cylinder(cx, cz, top, top + 7, 0.08, 0.06, 6, palette.iron)
+            b.box(cx + 1.0, top + 6.3, cz, 2.0, 1.3, 0.04, 0, flagRed)
+            b.cylinder(cx + 1.0, cz + 0.03, top + 5.85, top + 6.75, 0.35, 0.35, 8, palette.wall, false)
+          }
           break
         case KIND.cityWall:
           b.prism(rings, base - 0.5, top, shade(palette.stone, 1.05), palette.stoneTop)
@@ -148,6 +163,42 @@ export class Buildings {
     for (const chunk of this.chunks.values()) if (chunk.mesh?.visible) n++
     return n
   }
+}
+
+const flagRed: Color = [0.78, 0.08, 0.1]
+
+// A thin ledge running round the outside of a ring at height y.
+function stringCourse(b: Builder, ring: number[], y: number, out: number, thick: number, color: Color) {
+  const n = ring.length / 2
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    const x0 = ring[i * 2],
+      z0 = ring[i * 2 + 1],
+      x1 = ring[j * 2],
+      z1 = ring[j * 2 + 1]
+    const len = Math.hypot(x1 - x0, z1 - z0)
+    if (len < 0.5) continue
+    const dx = (x1 - x0) / len,
+      dz = (z1 - z0) / len
+    const heading = Math.atan2(dx, -dz) + Math.PI / 2
+    b.box((x0 + x1) / 2, y, (z0 + z1) / 2, len + out, thick, out, heading, color)
+  }
+}
+
+function polygonArea(ring: number[]) {
+  let a = 0
+  const n = ring.length / 2
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    a += ring[i * 2] * ring[j * 2 + 1] - ring[j * 2] * ring[i * 2 + 1]
+  }
+  return Math.abs(a / 2)
+}
+
+function largestTower(records: BuildingRecord[]) {
+  let best = 0
+  for (const r of records) if (r[0] === KIND.tower) best = Math.max(best, polygonArea(r[4]))
+  return best
 }
 
 function centre(ring: number[]) {

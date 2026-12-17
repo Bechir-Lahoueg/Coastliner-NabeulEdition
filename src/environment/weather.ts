@@ -140,6 +140,21 @@ export const presets: Record<string, Preset> = {
     exposure: 0.55,
     description: 'Clear, calm night (Beaufort 2–3)',
   },
+  apocalypse: {
+    // The sky of the cinematic (environment/apocalypse.ts): a storm past the
+    // heaviest, bruised and red-lit; the script spins it into the hurricane.
+    name: 'Apocalypse',
+    clear: 0,
+    haze: 1.25,
+    sea: 1,
+    rain: true,
+    lightning: true,
+    sky: [0.07, 0.04, 0.05],
+    horizon: [0.26, 0.08, 0.04],
+    cloud: 1,
+    exposure: 1.05,
+    description: 'The absolute disaster: a 30 s warning, then 40 s of chaos you will not survive',
+  },
   storm: {
     name: 'Heavy storm',
     clear: 0,
@@ -262,7 +277,7 @@ export class Weather {
   }
 
   get heavy() {
-    return this.preset === 'storm'
+    return this.preset === 'storm' || this.preset === 'apocalypse'
   }
 
   set(preset: string, time: string, immediate = false) {
@@ -340,6 +355,7 @@ export class Weather {
       c = this.current
     w.uClear.value = c.clear
     w.uCloud.value = c.cloud
+    w.uStars.value = this.preset === 'stars' ? 1 : 0
     w.uHaze.value = c.haze
     w.uLight.value.copy(c.light)
     w.uSunColor.value.copy(c.sunColor)

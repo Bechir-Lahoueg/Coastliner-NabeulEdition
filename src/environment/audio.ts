@@ -3,6 +3,13 @@ import { clamp, randomStream, smooth } from '../core/math.ts'
 import type { Vessel } from '../boat/vessel.ts'
 import type { Encounters } from '../water/encounters.ts'
 
+// The apocalypse cinematic's sound (features.md §6): a low rumble and a
+// sub-bass swell under the storm. All 0..1.
+export interface CinemaMix {
+  rumble: number
+  sub: number
+}
+
 type Noise = {
   filter: BiquadFilterNode
   gain: GainNode
@@ -14,6 +21,8 @@ type Noise = {
 class Mixer {
   readonly context: AudioContext
   private readonly master: GainNode
+  private readonly sub: GainNode
+  private readonly subs: OscillatorNode[] = []
   private readonly dry: AudioBuffer
   private readonly rumble: AudioBuffer
   private readonly rain: Noise
@@ -47,6 +56,17 @@ class Mixer {
     limiter.release.value = 0.36
     this.master.gain.value = 0
     this.master.connect(limiter).connect(ctx.destination)
+    this.sub = ctx.createGain()
+    this.sub.gain.value = 0
+    this.sub.connect(this.master)
+    for (const [hz, volume] of [[36, 1], [54, 0.35]] as const) {
+      const osc = ctx.createOscillator(),
+        level = ctx.createGain()
+      osc.frequency.value = hz
+      level.gain.value = volume
+      osc.connect(level).connect(this.sub)
+      this.subs.push(osc)
+    }
     this.bow = ctx.createStereoPanner()
     this.stern = ctx.createStereoPanner()
     this.sky = ctx.createStereoPanner()
@@ -99,6 +119,7 @@ class Mixer {
     for (const bed of [this.rain, this.gust, this.wash, this.hiss, this.undertow])
       bed.source.start(0, this.rand() * 5)
     for (const osc of this.harmonics) osc.start()
+    for (const osc of this.subs) osc.start()
     for (const osc of this.calls) osc.start()
   }
 
@@ -157,6 +178,7 @@ class Mixer {
   // Weather levels (features.md §6): wind strength and rain presence, 0..1.
   wind = 1
   rainLevel = 1
+  cinema: CinemaMix | null = null
 
   update(
     t: number,
@@ -178,7 +200,9 @@ class Mixer {
     // animal. Keep the pressure wave separate from the engine and thunder.
     const { whale, rumble } = event
     const abyss = pressure > 0
-    this.undertow.gain.gain.setTargetAtTime(0.79 * pressure + 0.64 * rumble, now, 0.16)
+    const cine = this.cinema
+    this.sub.gain.setTargetAtTime(cine ? 0.6 * cine.sub : 0, now, 0.5)
+    this.undertow.gain.gain.setTargetAtTime(Math.max(0.79 * pressure + 0.64 * rumble, cine ? 1.1 * cine.rumble : 0), now, 0.16)
     this.undertow.filter.frequency.setTargetAtTime(abyss ? 64 : 74 + rumble * 98, now, 0.21)
     if (whale.visibility > 0) {
       delta.copy(whale.center).sub(ear)
@@ -220,11 +244,7 @@ class Mixer {
     this.gust.gain.gain.setTargetAtTime(0.18 + 0.25 * wind, now, 0.44)
     this.gust.filter.frequency.setTargetAtTime(132 + 487 * wind, now, 0.39)
     this.wash.gain.gain.setTargetAtTime((0.24 + 0.27 * wave + 0.29 * impact) * rear, now, 0.157)
-    this.hiss.gain.gain.setTargetAtTime(
-      (0.041 + 0.226 * impact + 0.11 * speed * boat.bowContact) * front,
-      now,
-      0.095,
-    )
+    this.hiss.gain.gain.setTargetAtTime((0.041 + 0.226 * impact + 0.11 * speed * boat.bowContact) * front, now, 0.095)
     this.hiss.filter.frequency.setTargetAtTime(980 + 1221 * impact + speed * 414, now, 0.095)
     // The fundamental follows the engine speed and the motor profile
     // (features.md §8): bigger motors sit lower and growl more.
@@ -268,6 +288,7 @@ export class StormAudio {
   private muted = false
   private paused = false
   private nextThunder = Infinity
+  cinema: CinemaMix | null = null
 
   constructor() {
     this.prepare()
@@ -331,6 +352,7 @@ export class StormAudio {
     if (this.mix) {
       this.mix.wind = this.wind
       this.mix.rainLevel = this.rainLevel
+      this.mix.cinema = this.cinema
     }
     if (this.started && !this.paused)
       this.mix?.update(t, boat, weather, thunder, camera, strike, event, pressure)

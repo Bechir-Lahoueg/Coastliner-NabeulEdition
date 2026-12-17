@@ -7,7 +7,7 @@ export const KNOT_MS = 0.514444 // one knot in metres per second
 export const HP_W = 745.7 // one mechanical horsepower in watts
 export const FT_PER_M = 3.28084
 
-export type HullKey = 'stock' | 'nitro' | 'har9a'
+export type HullKey = 'stock' | 'gofast' | 'har9a'
 
 export interface HullConfig {
   key: HullKey
@@ -24,19 +24,19 @@ export interface HullConfig {
   // Displacement wall: drag × (1 + (v / wallSpeedKn)^6). The Froude hull speed
   // of a 13 m boat is 8 knots, far below the stage table, so the wall is
   // anchored per hull (a semi-displacement hull stalls near 30 knots).
-  wallSpeedKn: number
+  wallSpeedKn: number // the hull's own displacement wall; a stage's wall is never below 1.45× its top speed
   humpDrag: number // extra drag at mid transition, in units of the base drag
   planeRelief: number // fraction of drag removed when fully on plane
   // Calibration pair: this power gives exactly this top speed on this hull;
   // the drag constant k follows from it (engine.ts calibrateDrag).
-  designPowerHp: number
-  designTopSpeedKn: number
   // Thrust = P / max(v, thrustFloor), capped by the propeller's static pull.
   thrustFloorKn: number
   bollardNPerHp: number
   turnRateMul: number // rudder authority relative to the stock hull
   skidOnPlane: number // how much a hard turn on plane turns into drift
-  maxPlaningWaveM: number // planing is lost above this significant wave height
+  maxPlaningWaveM: number // planing fades out around this significant wave height (soft gate, engine.ts planeCapFor)
+  waveEntryMul: number // how much a bow-up wave entry costs this hull (1 = the pilot hull; a deep-V cuts through)
+  draftM: number // metres below the waterline, for grounding (tier 5 estimates)
   slamDamageMul: number // hull damage per slam, × wave height × speed²
   tankL: number
 }
@@ -53,40 +53,19 @@ export const hulls: Record<HullKey, HullConfig> = {
     wallSpeedKn: 27,
     humpDrag: 0.3,
     planeRelief: 0.3,
-    designPowerHp: 115,
-    designTopSpeedKn: 20,
     thrustFloorKn: 7,
     bollardNPerHp: 32,
     turnRateMul: 1,
     skidOnPlane: 0.25,
-    maxPlaningWaveM: 2.4,
-    slamDamageMul: 0.004,
+    maxPlaningWaveM: 3.0,
+    waveEntryMul: 1,
+    draftM: 1.0,
+    slamDamageMul: 0.001,
     tankL: 900,
   },
-  nitro: {
-    key: 'nitro',
-    name: 'Nitro planing hull',
-    bareMassKg: 3600,
-    waterlineM: 9.6,
-    planeStartKn: 14,
-    planeEndKn: 25,
-    planeMax: 1,
-    wallSpeedKn: 70,
-    humpDrag: 1.1,
-    planeRelief: 0.78,
-    designPowerHp: 1050,
-    designTopSpeedKn: 45,
-    thrustFloorKn: 9,
-    bollardNPerHp: 28,
-    turnRateMul: 1.25,
-    skidOnPlane: 0.7,
-    maxPlaningWaveM: 1.4,
-    slamDamageMul: 0.012,
-    tankL: 650,
-  },
-  har9a: {
-    key: 'har9a',
-    name: 'HAR9A go-fast hull',
+  gofast: {
+    key: 'gofast',
+    name: 'Go-fast hull',
     bareMassKg: 2600,
     waterlineM: 9.2,
     planeStartKn: 16,
@@ -95,14 +74,37 @@ export const hulls: Record<HullKey, HullConfig> = {
     wallSpeedKn: 95,
     humpDrag: 1.6,
     planeRelief: 0.84,
-    designPowerHp: 1800,
-    designTopSpeedKn: 66,
+    maxPlaningWaveM: 2.2,
     thrustFloorKn: 12,
     bollardNPerHp: 24,
     turnRateMul: 1.5,
     skidOnPlane: 1.1,
-    maxPlaningWaveM: 1.0,
-    slamDamageMul: 0.022,
+    waveEntryMul: 0.4,
+    draftM: 0.7,
+    slamDamageMul: 0.0055,
+    tankL: 520,
+  },
+  // The same hull for HAR9A: it keeps planing in any sea and never loses
+  // speed to a slam (it skims). The speed itself is the stage's.
+  har9a: {
+    key: 'har9a',
+    name: 'HAR9A hull (arcade)',
+    bareMassKg: 2600,
+    waterlineM: 9.2,
+    planeStartKn: 16,
+    planeEndKn: 28,
+    planeMax: 1,
+    wallSpeedKn: 1500,
+    humpDrag: 1.6,
+    planeRelief: 0.84,
+    maxPlaningWaveM: 3.5,
+    thrustFloorKn: 12,
+    bollardNPerHp: 24,
+    turnRateMul: 1.5,
+    skidOnPlane: 1.1,
+    waveEntryMul: 0.4,
+    draftM: 0.7,
+    slamDamageMul: 0.0055,
     tankL: 520,
   },
 }
@@ -119,8 +121,10 @@ export const drive = {
   // Heat: builds above this throttle, cools below it; 1 = overheated.
   heatThrottle: 0.78,
   heatPerS: 0.02, // at full throttle (× stage heatMul), against coolPerS: the stock
-  // setup never overheats, Stage 3 slowly, HAR9A in about half a minute
-  coolPerS: 0.05,
+  // setup never overheats; the big stages cook when they slog off plane (little
+  // cooling water at low speed) and run cool once up on plane
+  coolPerS: 0.07, // at coolSpeedMs and above; half of it when stopped
+  coolSpeedMs: 15,
   overheatPowerMul: 0.45, // power left while overheated
   overheatClear: 0.6, // heat must fall below this before full power returns
   // Fuel burn at full throttle is the motor sheet figure; idle burns a tenth.

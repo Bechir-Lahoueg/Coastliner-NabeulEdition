@@ -282,6 +282,8 @@ export class Sea {
   shore: ((x: number, z: number) => number) | null = null
   // Weather multiplier on the wave heights (features.md §6): 1 is the storm.
   weather = 1
+  // The waters rise (apocalypse, metres): everywhere, the shore included.
+  rise = 0
 
   update(t: number, dt: number) {
     // Long groups interfere on a slower period than individual breakers.
@@ -298,6 +300,6 @@ export class Sea {
 
   height(x: number, z: number) {
     const h = this.swell.smoothHeight(x, z) + this.chop.height(x, z, 1) + this.rogue.height(x, z)
-    return this.shore ? h * this.shore(x, z) : h
+    return (this.shore ? h * this.shore(x, z) : h) + this.rise
   }
 }

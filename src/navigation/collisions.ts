@@ -2,6 +2,7 @@ import type { Field } from '../geo/data.ts'
 import type { ShoreField } from '../water/shore.ts'
 import type { Vessel } from '../boat/vessel.ts'
 import { smooth } from '../core/math.ts'
+import { hulls } from '../boat/engine-config.ts'
 
 // Collisions and grounding (features.md §7 B, C) run after Vessel.step() and
 // touch only the public position, speed and impact; the physics inside Vessel
@@ -24,10 +25,19 @@ const PROBES = [
   [0, 5.3],
 ]
 const HULL_RADIUS = 2.0
-const DRAFT = 1.0 // metres, an estimate for this hull
+
+export function capsuleDistance(c: Capsule, x: number, z: number) {
+  const vx = c.bx - c.ax,
+    vz = c.bz - c.az
+  const len2 = vx * vx + vz * vz || 1
+  const t = Math.max(0, Math.min(1, ((x - c.ax) * vx + (z - c.az) * vz) / len2))
+  return Math.hypot(x - (c.ax + vx * t), z - (c.az + vz * t)) - c.r
+}
 
 export class Collider {
   readonly capsules: Capsule[] = []
+  // Ships under way (traffic.ts): rewritten every frame.
+  readonly dynamic: Capsule[] = []
   contact = 0 // last contact strength 0..1, for sound and the camera
 
   private readonly basin: Field | null
@@ -50,6 +60,7 @@ export class Collider {
     let d = Infinity
     if (this.inBasin(x, z)) d = this.basin!.sample(x, z)
     else if (this.shore) d = this.shore.shore.sample(x, z)
+    for (const c of this.dynamic) d = Math.min(d, capsuleDistance(c, x, z))
     for (const c of this.capsules) {
       const vx = c.bx - c.ax,
         vz = c.bz - c.az
@@ -77,9 +88,10 @@ export class Collider {
     return out
   }
 
-  // Depth of water under the hull from the EMODnet grid (0 where unknown).
+  // Depth of water under the hull: the EMODnet grid floored by the beach
+  // slope near the water line (ShoreField.depthAt); 0 where unknown.
   depth(x: number, z: number) {
-    return this.shore ? this.shore.depth.sample(x, z) : Infinity
+    return this.shore ? this.shore.depthAt(x, z) : Infinity
   }
 
   resolve(vessel: Vessel, dt: number) {
@@ -110,7 +122,8 @@ export class Collider {
     // Grounding on charted shallows (outside the basin, where the chart has data).
     const depth = this.depth(p.x, p.z)
     let grounded = false
-    if (depth > 0.05 && depth < DRAFT && !this.inBasin(p.x, p.z)) {
+    const draft = (vessel.stage ? hulls[vessel.stage.hull] : hulls.stock).draftM
+    if (depth > 0.05 && depth < draft && !this.inBasin(p.x, p.z)) {
       vessel.speed *= Math.exp(-dt * 2.5)
       grounded = true
     }

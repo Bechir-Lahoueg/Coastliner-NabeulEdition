@@ -25,15 +25,15 @@ function transition(speedMs: number, hull: HullConfig) {
 
 // Multiplier on k·v²: the displacement wall (1 + (v/wall)^6), the hump that
 // peaks mid transition, and the drop in wetted surface on plane.
-export function dragFactor(speedMs: number, hull: HullConfig, planeCap = 1) {
+export function dragFactor(speedMs: number, hull: HullConfig, planeCap = 1, wallKn = hull.wallSpeedKn) {
   const v = Math.abs(speedMs)
-  const wall = 1 + Math.pow(v / (hull.wallSpeedKn * KNOT_MS), 6)
+  const wall = 1 + Math.pow(v / (wallKn * KNOT_MS), 6)
   const p = transition(v, hull)
   const hump = hull.humpDrag * 4 * p * (1 - p)
   const relief = 1 - hull.planeRelief * planeFactor(v, hull, planeCap)
   return wall * relief + hump
 }
 
-export function dragN(k: number, speedMs: number, hull: HullConfig, planeCap = 1) {
-  return k * speedMs * speedMs * dragFactor(speedMs, hull, planeCap)
+export function dragN(k: number, speedMs: number, hull: HullConfig, planeCap = 1, wallKn = hull.wallSpeedKn) {
+  return k * speedMs * speedMs * dragFactor(speedMs, hull, planeCap, wallKn)
 }
