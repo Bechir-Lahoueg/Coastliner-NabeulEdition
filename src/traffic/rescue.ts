@@ -90,7 +90,8 @@ export interface RescueScene {
   depthAt: (x: number, z: number) => number
   clearAt: (x: number, z: number) => number // distance to the nearest solid
   seaward: (x: number, z: number) => [number, number] // unit vector towards free water
-  bow: (out: Vector3) => Vector3 // world position of our bow bitt
+  bow: (out: Vector3) => Vector3 // world position of our stem head, where the line leads aboard
+  foredeck: (out: Vector3) => Vector3 // world position of the deck behind our bow bitts, where the officer stands
 }
 
 // What main.ts needs each frame: where the hull is held while on the line
@@ -112,6 +113,7 @@ export class Rescue {
   private readonly hauler: Officer
   private readonly runner: Officer
   private readonly bow = new Vector3()
+  private readonly stand = new Vector3()
   private readonly post = new Vector3()
   private readonly deck = new Vector3()
   private clock = 0
@@ -218,6 +220,7 @@ export class Rescue {
     // The crew and the line. The hauler works the aft deck; the runner
     // crosses to our bow for the line and again to cast off.
     const bow = this.scene.bow(this.bow)
+    const stand = this.scene.foredeck(this.stand)
     launch.mesh.updateMatrixWorld() // traffic moved it this frame; the render has not caught up yet
     const post = this.onLaunch(this.post, 0, deckY + 0.7, L * 0.5 - 1.2)
     this.onLaunch(this.deck, -0.9, deckY, L * 0.5 - 3.2)
@@ -227,13 +230,13 @@ export class Rescue {
     const crossing = (s.phase === 'line' || s.phase === 'release') && s.t < 2
     const back = (s.phase === 'line' && s.t >= 7) || (s.phase === 'release' && s.t >= 5)
     const atBow = (s.phase === 'line' && s.t >= 2 && s.t < 7) || (s.phase === 'release' && s.t >= 2 && s.t < 5)
-    if (crossing && !this.runner.jumping && s.t < 0.5) this.runner.leap(t, bow.x, bow.y + 0.1, bow.z, 2)
+    if (crossing && !this.runner.jumping && s.t < 0.5) this.runner.leap(t, stand.x, stand.y, stand.z, 2)
     else if (back && !this.runner.jumping && this.runner.pose !== 'stand') {
       this.onLaunch(this.deck, 0.9, deckY, L * 0.5 - 2.4)
       this.runner.leap(t, this.deck.x, this.deck.y, this.deck.z, 2)
     } else if (!this.runner.jumping) {
       if (atBow) {
-        this.runner.place(bow.x, bow.y + 0.1, bow.z, bHeading)
+        this.runner.place(stand.x, stand.y, stand.z, bHeading)
         this.runner.pose = 'work'
       } else if (s.phase === 'approach' || s.phase === 'leave' || (s.phase === 'line' && s.t < 2) || s.phase === 'tow' || (s.phase === 'release' && s.t >= 7)) {
         this.onLaunch(this.deck, 0.9, deckY, L * 0.5 - 2.4)
@@ -244,7 +247,7 @@ export class Rescue {
     this.runner.update(t)
     if (lineFast(s.phase, s.t)) {
       const slack = s.phase === 'tow' ? 0.35 : 1.6
-      this.rope.set(post.x, post.y, post.z, bow.x, bow.y + 0.35, bow.z, slack)
+      this.rope.set(post.x, post.y, post.z, bow.x, bow.y, bow.z, slack)
     } else this.rope.hide()
     this.state = stepRescue(s, dt, arrived)
     if (this.state.phase === 'off') {

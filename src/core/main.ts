@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { StormAudio } from '../environment/audio.ts'
 import { Lightning } from '../environment/lightning.ts'
 import { rain } from '../environment/rain.ts'
@@ -328,9 +328,11 @@ async function launch() {
       traffic.populate(planTraffic(route, (x, z) => water.shore.sample(x, z), { x: entrance.x, z: entrance.z }), 0)
       scene.add(traffic.group)
       const grad: [number, number] = [0, 0]
-      const bowPoint = new Vector3()
       rescue = new Rescue(traffic, {
-        bow: (out) => vessel.local(out, 0, 0.75, -5.9),
+        // Heights from the hull model: stem head 2.56 m, foredeck 1.96 m behind
+        // the bitts at z = -5.22 (boat/details.ts).
+        bow: (out) => vessel.local(out, 0, 2.64, -6.76),
+        foredeck: (out) => vessel.local(out, 0, 1.96, -4.6),
         depthAt: (x, z) => water.depthAt(x, z),
         clearAt: (x, z) => col.distance(x, z),
         seaward: (x, z) => {
@@ -347,7 +349,6 @@ async function launch() {
         },
       }, fleetMaterial(world))
       scene.add(rescue.group)
-      void bowPoint
     }
     // Rare dangers (features.md §7 I): the megalodon hunt and the giant octopus.
     if (options.get('danger') !== 'off') {
