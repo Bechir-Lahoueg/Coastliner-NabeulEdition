@@ -366,7 +366,8 @@ async function launch() {
       for (const leg of nav.legs) {
         const option = document.createElement('option')
         option.value = leg.key
-        option.textContent = leg.name
+        // Every route starts at the port, which the row already says.
+        option.textContent = leg.name.split('→')[1]?.trim() ?? leg.name
         select.append(option)
       }
       const wanted = options.get('to')
@@ -844,7 +845,7 @@ async function launch() {
           } else if (distress && rescue) {
             rescueButton.hidden = false
             rescueButton.disabled = false
-            rescueButton.textContent = `Call the rescue (R) · auto in ${Math.ceil(rescueConfig.distressS - distressS)} s`
+            rescueButton.textContent = `Call the rescue${compact ? '' : ' (R)'} · auto in ${Math.ceil(rescueConfig.distressS - distressS)} s`
           } else rescueButton.hidden = true
           driveEffects(dt)
           driveApocalypse(dt)

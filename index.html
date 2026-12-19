@@ -42,7 +42,7 @@
         position: fixed;
         top: max(12px, calc(env(safe-area-inset-top) + 6px));
         left: max(12px, calc(env(safe-area-inset-left) + 6px));
-        z-index: 1;
+        z-index: 2; /* the open panel covers the HUD */
         user-select: none;
         -webkit-user-select: none;
         -webkit-tap-highlight-color: transparent;
@@ -78,6 +78,11 @@
         box-shadow: 0 8px 32px #0109114d;
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
+        /* Never taller than the screen: scroll inside, below the button. */
+        max-height: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
       }
       #settings-panel label {
         display: flex;
@@ -88,6 +93,7 @@
         font-size: 16px;
         font-weight: 600;
         cursor: pointer;
+        touch-action: pan-y;
       }
       #settings-panel small {
         display: block;
@@ -97,7 +103,7 @@
         font-weight: 400;
         line-height: 1.4;
       }
-      #encounters {
+      #settings-panel [role='switch'] {
         appearance: none;
         -webkit-appearance: none;
         flex: none;
@@ -109,7 +115,7 @@
         background: #5b6a78;
         cursor: pointer;
       }
-      #encounters::before {
+      #settings-panel [role='switch']::before {
         content: '';
         display: block;
         width: 22px;
@@ -118,10 +124,10 @@
         border-radius: 50%;
         box-shadow: 0 1px 3px #02111e66;
       }
-      #encounters:checked {
+      #settings-panel [role='switch']:checked {
         background: #19888f;
       }
-      #encounters:checked::before {
+      #settings-panel [role='switch']:checked::before {
         transform: translateX(18px);
       }
       #settings :focus-visible {
@@ -129,8 +135,8 @@
         outline-offset: 3px;
       }
       @media (prefers-reduced-motion: no-preference) {
-        #encounters::before { transition: transform 0.16s; }
-        #encounters { transition: background-color 0.16s; }
+        #settings-panel [role='switch']::before { transition: transform 0.16s; }
+        #settings-panel [role='switch'] { transition: background-color 0.16s; }
       }
       #notice {
         position: fixed;
@@ -343,6 +349,7 @@
         height: 64px;
         border-radius: 8px;
         background: #0613213d;
+        cursor: default;
       }
       #sounder[hidden] {
         display: none;
@@ -361,6 +368,13 @@
         font: 600 12px system-ui, sans-serif;
         cursor: pointer;
         text-align: center;
+        pointer-events: auto;
+        touch-action: manipulation;
+      }
+      @media (pointer: coarse) {
+        #rescue {
+          min-height: 44px;
+        }
       }
       #rescue:disabled {
         color: #bddfff;
@@ -370,38 +384,107 @@
       #rescue[hidden] {
         display: none;
       }
-      @media (max-width: 640px) {
-        #sounder {
-          width: 110px;
-          height: 44px;
-        }
-      }
       #bigmap {
+        --top: max(12px, calc(env(safe-area-inset-top) + 6px));
+        --right: max(12px, calc(env(safe-area-inset-right) + 6px));
+        --bottom: max(14px, calc(env(safe-area-inset-bottom) + 6px));
+        --left: max(12px, calc(env(safe-area-inset-left) + 6px));
         position: fixed;
         inset: 0;
         z-index: 30;
-        background: #050c14e8;
-        display: grid;
-        place-items: center;
+        background: #0b1b2b;
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
       }
       #bigmap[hidden] {
         display: none;
       }
       #bigmap canvas {
-        display: block;
-        cursor: crosshair;
-      }
-      #bigmap .hint {
         position: absolute;
-        bottom: 14px;
+        inset: 0;
+      }
+      #bigmap button {
+        display: grid;
+        place-items: center;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        border: 1px solid #bddfff38;
+        border-radius: 14px;
+        background: #071624e6;
+        color: #f1f5fc;
+        font: 600 14px/1.25 system-ui, sans-serif;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #bigmap button:active {
+        background: #12304a;
+      }
+      #bigmap button:focus-visible,
+      #minimap:focus-visible {
+        outline: 2px solid #ffbc74;
+        outline-offset: 2px;
+      }
+      #bigmap .close {
+        position: absolute;
+        top: var(--top);
+        right: var(--right);
+        border-radius: 50%;
+      }
+      #bigmap .tools {
+        position: absolute;
+        top: calc(var(--top) + 60px);
+        right: var(--right);
+        display: grid;
+        gap: 8px;
+      }
+      #bigmap .legend {
+        position: absolute;
+        top: var(--top);
+        left: var(--left);
+        display: grid;
+        gap: 4px;
+        padding: 8px 11px;
+        border-radius: 10px;
+        background: #071624b3;
+        color: #f1f5fc;
+        font: 600 12px/1.3 system-ui, sans-serif;
+        pointer-events: none;
+      }
+      #bigmap .legend b {
+        font-size: 14px;
+      }
+      #bigmap .legend span {
+        border-bottom: 3px solid;
+        padding-bottom: 2px;
+        white-space: nowrap;
+      }
+      #bigmap .routes {
+        position: absolute;
+        bottom: var(--bottom);
         left: 50%;
         transform: translateX(-50%);
-        color: #dbe7f1;
-        font: 13px system-ui, sans-serif;
-        background: #00000080;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        width: max-content;
+        max-width: calc(100vw - var(--left) - var(--right));
+      }
+      #bigmap .routes button {
         padding: 6px 12px;
-        border-radius: 8px;
-        pointer-events: none;
+      }
+      #bigmap .routes small {
+        color: #c1d0dc;
+        font-size: 12px;
+        font-weight: 400;
+      }
+      #bigmap .routes button[aria-pressed='true'] {
+        border-color: #ffd24a;
+        color: #ffd24a;
       }
       #hud-auto, #hud-boost {
         color: #ffd24a;
@@ -412,30 +495,113 @@
         height: 160px;
         border-radius: 50%;
         background: #0613213d;
+        cursor: pointer;
+        pointer-events: auto; /* the rest of the HUD lets touches through */
+        touch-action: manipulation;
       }
-      @media (max-width: 640px) {
+      #settings-panel select {
+        appearance: none;
+        -webkit-appearance: none;
+        font: inherit;
+        font-size: 14px;
+        color: inherit;
+        background: #0e2236
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23c1d0dc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E")
+          no-repeat right 10px center;
+        border: 1px solid #bddfff38;
+        border-radius: 8px;
+        padding: 6px 28px 6px 10px;
+        max-width: 160px;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #settings-panel select:disabled {
+        opacity: 0.5;
+      }
+      /* Phones, upright and on their side (the same test as in hud.ts). */
+      @media (max-width: 640px), (max-height: 500px) {
         #minimap {
           width: 110px;
           height: 110px;
         }
-        #hud-place {
+        #hud .row:has(#hud-place) {
           display: none;
         }
+        #settings-panel {
+          width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+          max-width: 440px;
+          background: #071624f5;
+        }
+        /* The name and its control on one line, the detail under both. */
+        #settings-panel label:not([hidden]) {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr);
+          align-content: center;
+          gap: 3px 14px;
+          padding: 9px 16px;
+          border-top: 1px solid #bddfff1f;
+        }
+        #settings-panel label:first-child {
+          border-top: 0;
+        }
+        #settings-panel label > span {
+          display: contents;
+        }
+        #settings-panel small {
+          grid-row: 2;
+          grid-column: 1 / -1;
+          margin: 0;
+        }
+        #settings-panel :is(select, [role='switch']) {
+          grid-row: 1;
+          grid-column: 2;
+          justify-self: end;
+        }
+        #settings-panel [role='switch'] {
+          margin: 8px 0;
+        }
+        #settings-panel select {
+          width: 100%;
+          max-width: 220px;
+          height: 44px;
+          font-size: 16px; /* smaller makes iOS zoom the page on focus */
+        }
       }
-      #settings-panel select {
-        font: inherit;
-        font-size: 14px;
-        color: inherit;
-        background: #0e2236;
-        border: 1px solid #bddfff38;
-        border-radius: 8px;
-        padding: 6px 8px;
-        max-width: 150px;
+      /* On its side a phone is short: the map beside the readouts, clear of
+         the zoom slider, and the settings in two columns. */
+      @media (max-height: 500px) {
+        #hud {
+          padding-right: 104px;
+        }
+        #minimap {
+          position: absolute;
+          top: 0;
+          right: 0;
+          width: 96px;
+          height: 96px;
+        }
+      }
+      /* The smallest phones: the call stays clear of the zoom slider. */
+      @media (max-width: 640px) and (max-height: 600px) {
+        #rescue {
+          margin-right: 56px;
+        }
+      }
+      @media (max-height: 500px) and (min-width: 560px) {
+        #settings-panel:not([hidden]) {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          max-width: 700px;
+        }
+        #settings-panel label:nth-child(2) {
+          border-top: 0;
+        }
       }
       #loading {
         position: fixed;
         inset: 0;
-        z-index: 2;
+        z-index: 3;
         isolation: isolate;
         overflow: hidden;
         background: #08121e;
@@ -665,7 +831,7 @@
       <div class="row"><span id="hud-place"></span></div>
       <div class="row"><span id="hud-drive"></span></div>
       <div class="row" id="hud-cinema-row" hidden><span id="hud-cinema"></span></div>
-      <canvas id="minimap" width="160" height="160" aria-label="Minimap"></canvas>
+      <canvas id="minimap" width="160" height="160" role="button" tabindex="0" aria-label="Minimap. Open the chart."></canvas>
       <canvas id="sounder" width="160" height="64" aria-label="Depth sounder" hidden></canvas>
       <button id="rescue" type="button" hidden>Call the rescue (R)</button>
     </div>

@@ -44,7 +44,7 @@ Open the address that Vite prints, normally <http://127.0.0.1:5173>.
 | **L** | Lightning on or off |
 | **F** / **Space** / **H** | Fullscreen / pause / help |
 
-Click the minimap to open the chart without touching the sound. On a phone or tablet, steer with the left joystick, swipe to look around, and slide along the right edge to zoom.
+Click or tap the minimap to open the chart without touching the sound. Drag to move the chart, pinch or scroll to zoom, and pick the destination on the chart or with the buttons under it. On a phone or tablet, steer with the left joystick, swipe to look around, and slide along the right edge to zoom.
 
 ## What is in the game
 

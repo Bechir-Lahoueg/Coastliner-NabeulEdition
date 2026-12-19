@@ -29,6 +29,8 @@ export class Hud {
   private readonly size = 160
   private readonly window = 6000 // metres across the minimap
   private last = -1
+  // The same breakpoint as the compact HUD in index.html.
+  private readonly compact = matchMedia('(max-width: 640px), (max-height: 500px)')
 
   constructor(index: GeoIndex, route: Route, shore: ShoreField) {
     this.route = route
@@ -53,9 +55,14 @@ export class Hud {
     ctx.putImageData(image, 0, 0)
     void index
     this.root.hidden = false
-    this.canvas.style.cursor = 'pointer'
     this.canvas.title = 'Open the chart (M)'
     this.canvas.addEventListener('click', () => this.onMapClick?.())
+    this.canvas.addEventListener('keydown', (event) => {
+      if (event.code !== 'Enter' && event.code !== 'Space') return
+      event.preventDefault()
+      event.stopPropagation()
+      this.onMapClick?.()
+    })
   }
 
   update(vessel: Vessel, nav: Navigator | null, time: number, blips: Blip[] = []) {
@@ -68,8 +75,10 @@ export class Hud {
     // Drivetrain overlay (features.md §8).
     const l = vessel.launch
     const launch = l.phase === 'idle' ? (l.charge < 1 ? `charge ${Math.round(l.charge * 100)}%` : 'ready') : l.phase
-    this.drive.textContent =
-      `${knots.toFixed(1)} kn · plane ${vessel.plane.toFixed(2)} · launch ${launch} · heat ${Math.round(vessel.heat.heat * 100)}%${vessel.heat.overheated ? ' HOT' : ''} · fuel ${Math.round(vessel.fuelL)} L · hull ${Math.round(vessel.damage * 100)}% · sea ${vessel.waveHeightM.toFixed(1)} m\n${vessel.stage.setupName} · ${vessel.rpm.toFixed(0)} rpm`
+    this.drive.textContent = this.compact.matches
+      ? // A phone has room for what decides the trip, not the whole drivetrain.
+        `fuel ${Math.round(vessel.fuelL)} L · hull ${Math.round(vessel.damage * 100)}% · heat ${Math.round(vessel.heat.heat * 100)}%${vessel.heat.overheated ? ' HOT' : ''}`
+      : `${knots.toFixed(1)} kn · plane ${vessel.plane.toFixed(2)} · launch ${launch} · heat ${Math.round(vessel.heat.heat * 100)}%${vessel.heat.overheated ? ' HOT' : ''} · fuel ${Math.round(vessel.fuelL)} L · hull ${Math.round(vessel.damage * 100)}% · sea ${vessel.waveHeightM.toFixed(1)} m\n${vessel.stage.setupName} · ${vessel.rpm.toFixed(0)} rpm`
     const { x, z } = vessel.position
     if (nav) {
       const d = nav.distance(x, z)
@@ -77,7 +86,7 @@ export class Hud {
       const total = nav.remaining(x, z)
       this.next.textContent = nav.arrived && d < 60
         ? `Arrived: ${nav.leg.name.split('→')[1]?.trim() ?? nav.leg.name}`
-        : `Waypoint ${nav.next + 1}/${nav.leg.points.length} · ${fmt(d)} · ${String(b).padStart(3, '0')}° · ${fmt(total)} to go`
+        : `${this.compact.matches ? 'WP' : 'Waypoint'} ${nav.next + 1}/${nav.leg.points.length} · ${fmt(d)} · ${String(b).padStart(3, '0')}° · ${fmt(total)} to go`
       const near = nav.nearest(x, z)
       this.place.textContent = `${near.name} · ${fmt(near.distance)}`
       this.auto.hidden = !nav.autopilot
@@ -105,10 +114,10 @@ export class Hud {
       this.trace.push(depth)
       if (this.trace.length > TRACE_LENGTH) this.trace.shift()
     }
-    const ctx = this.sounder.getContext('2d')
+    const W = 160,
+      H = 64
+    const ctx = sharp(this.sounder, W, H)
     if (!ctx) return
-    const W = this.sounder.width,
-      H = this.sounder.height
     ctx.clearRect(0, 0, W, H)
     // Scale: the surface at the top, SOUNDER_SHOW_M at the bottom.
     const top = 14
@@ -148,9 +157,9 @@ export class Hud {
   }
 
   private drawMap(x: number, z: number, heading: number, nav: Navigator | null, blips: Blip[]) {
-    const ctx = this.canvas.getContext('2d')
-    if (!ctx) return
     const S = this.size
+    const ctx = sharp(this.canvas, S, S)
+    if (!ctx) return
     const m = this.shore.shore.meta
     const scale = S / this.window // px per metre
     ctx.clearRect(0, 0, S, S)
@@ -221,14 +230,28 @@ export class Hud {
     ctx.stroke()
     // North mark.
     ctx.fillStyle = '#ffffffc0'
-    ctx.font = '10px system-ui, sans-serif'
+    ctx.font = this.compact.matches ? '600 15px system-ui, sans-serif' : '10px system-ui, sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillText('N', S / 2, 11)
+    ctx.fillText('N', S / 2, this.compact.matches ? 16 : 11)
   }
 }
 
 const SOUNDER_SHOW_M = 12 // the sounder appears in water shallower than this
 const TRACE_LENGTH = 80 // samples across the trace (one every 0.25 s)
+
+// Draw in CSS-sized units on a canvas with the pixels of the screen.
+function sharp(canvas: HTMLCanvasElement, width: number, height: number) {
+  const ratio = Math.min(2, devicePixelRatio || 1)
+  const w = Math.round(width * ratio),
+    h = Math.round(height * ratio)
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+  }
+  const ctx = canvas.getContext('2d')
+  ctx?.setTransform(ratio, 0, 0, ratio, 0, 0)
+  return ctx
+}
 
 function fmt(metres: number) {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`
