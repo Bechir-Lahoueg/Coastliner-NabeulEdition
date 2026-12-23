@@ -176,7 +176,7 @@ export const times: Record<string, { name: string; hour: number }> = {
   morning: { name: 'Morning', hour: 9 },
   noon: { name: 'Noon', hour: 12.75 },
   afternoon: { name: 'Afternoon', hour: 16.5 },
-  sunset: { name: 'Sunset', hour: 19.4 },
+  sunset: { name: 'Sunset', hour: 19.1 },
   night: { name: 'Night', hour: 23 },
 }
 
@@ -295,7 +295,7 @@ export class Weather {
     const t = this.target
     const sun = sunAt(times[this.time].hour)
     const el = sun.elevation
-    const day = smooth(-0.12, 0.25, el) // 0 night … 1 full day
+    const day = smooth(-0.12, 0.06, el) // 0 night … 1 full day; full while the sun is up, so dawn and sunset keep their colour
     const low = 1 - smooth(0.05, 0.45, el) // warm colour cast near the horizon
     t.clear = p.clear
     t.haze = this.hazeOverride ?? p.haze
@@ -311,8 +311,8 @@ export class Weather {
     else t.light.set(0.3, 0.5, 0.8).normalize()
     t.light.lerp(this.stormLight, 1 - p.clear).normalize()
     const night = new Vector3(0.02, 0.03, 0.06)
-    t.sky.set(...p.sky).lerp(new Vector3(p.sky[0] * 1.3 + 0.2 * low, p.sky[1] * 0.9, p.sky[2] * 0.7), low * (1 - p.cloud)).lerp(night, 1 - day)
-    t.horizon.set(...p.horizon).lerp(new Vector3(0.95, 0.6, 0.35), low * 0.6 * (1 - 0.7 * p.cloud)).lerp(night.clone().multiplyScalar(1.4), 1 - day)
+    t.sky.set(...p.sky).lerp(new Vector3(p.sky[0] * 1.2 + 0.08 * low, p.sky[1] * 0.85, p.sky[2] * 0.68), low * (1 - p.cloud)).lerp(night, 1 - day)
+    t.horizon.set(...p.horizon).lerp(new Vector3(1.0, 0.52, 0.24), low * 0.8 * (1 - 0.7 * p.cloud)).lerp(night.clone().multiplyScalar(1.4), 1 - day)
     t.ambient.copy(t.sky).lerp(t.horizon, 0.5).multiplyScalar(0.55 + 0.25 * p.cloud).lerp(night.clone().multiplyScalar(1.6), 1 - day)
     t.exposure = p.exposure * (1 + 0.6 * (1 - day))
   }

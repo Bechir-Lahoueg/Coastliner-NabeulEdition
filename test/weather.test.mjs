@@ -64,3 +64,17 @@ test('the default is a sunny afternoon that blends in over time', () => {
   forced.set('fog', 'noon', true)
   assert.equal(forced.current.haze, 0.3)
 })
+
+test('dawn and sunset keep the sun up, warm and bright instead of fading to night', () => {
+  for (const time of ['dawn', 'sunset']) {
+    const w = world()
+    const weather = new Weather(w, null)
+    weather.set('clear', time, true)
+    const sun = w.uSunColor.value
+    const horizon = w.uHorizon.value
+    assert.ok(w.uLight.value.distanceTo(sunAt(times[time].hour).direction) < 1e-6, `${time}: lit by the sun, not the moon`)
+    assert.ok(sun.x > 1, `${time}: sunlight ${sun.x}`)
+    assert.ok(sun.x > sun.z * 2, `${time}: warm sunlight`)
+    assert.ok(horizon.x > horizon.z * 1.5, `${time}: warm horizon`)
+  }
+})
