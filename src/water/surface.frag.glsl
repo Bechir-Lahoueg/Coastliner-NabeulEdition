@@ -118,10 +118,17 @@ void main() {
     scatter = mix(scatter, sunlit * mix(.55, 1., sat(dot(normalize(uLight), vec3(0.,1.,0.)) + .5)), uClear);
     glitter = mix(whiteFlash, uSunColor * 1.3 + vec3(.1), uClear);
     // Sparkle: the finest ripples throw pinpoint glints that come and go.
-    vec2 fine = textureLod(uN2, vSmall * 2.7 + uTime * vec2(.09, -.05), 0.).rg - .5;
+    // Once a ripple is smaller than a pixel, sampling the sharpest mip picks a
+    // random slope per pixel and the glints turn into white specks. Follow the
+    // pixel footprint, and as detail is lost widen and dim the highlight so
+    // the sparkle settles into a soft sheen.
+    vec2 fineUV = vSmall * 2.7;
+    float fineLevel = max(0., log2(128. * max(length(dFdx(fineUV)), length(dFdy(fineUV)))));
+    vec2 fine = textureLod(uN2, fineUV + uTime * vec2(.09, -.05), fineLevel).rg - .5;
     vec3 microNormal = normalize(vec3(slope.x + fine.x * 6., 1., slope.y + fine.y * 6.));
-    float twinkle = pow(sat(dot(reflect(-eye, microNormal), uLight)), 900.) * (1. - smoothstep(60., 400., dist));
-    sun += twinkle * 14. * uClear;
+    float tight = exp2(-min(fineLevel, 4.));
+    float twinkle = pow(sat(dot(reflect(-eye, microNormal), uLight)), 900. * tight) * tight;
+    sun += twinkle * 14. * uClear * (1. - smoothstep(60., 400., dist));
   }
   float fresnel = .023 + .92*fifth(1.-noV);
   vec3 mirror = reflectedSky(refl);
